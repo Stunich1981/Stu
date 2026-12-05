@@ -144,8 +144,8 @@ footer{color:var(--muted);font-size:12px;text-align:center}
       <button class="big stop" type="button" id="endBtn" disabled>End driving</button>
     </div>
     <div class="running" id="live" hidden>
-      <span class="lbl">Driving for</span>
-      <span class="clock" id="liveClock">0:00</span>
+      <div class="two" style="margin-top:0"><div style="display:flex;flex-direction:column"><span class="lbl">Driving for</span><span class="clock" id="liveClock">0:00</span></div>
+      <div style="display:flex;flex-direction:column"><span class="lbl">Speed</span><span class="clock" id="liveSpeed">–</span></div></div>
       <div class="place" id="livePlace"></div>
       <div class="place" id="liveGps"></div>
       <span class="sub" id="liveNote">Keep this page open with the screen on: phones pause web pages when the screen locks.</span>
@@ -177,7 +177,7 @@ footer{color:var(--muted);font-size:12px;text-align:center}
       <div class="tile"><span class="lbl">Business km</span><b id="tBiz">0 km</b></div>
     </div>
     <div class="tbl"><table class="stack">
-      <thead><tr><th>Date</th><th>Start</th><th>Start location</th><th>End</th><th>End location</th><th>Trip</th><th class="n">Time</th><th class="n">Km</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>Start</th><th>Start location</th><th>End</th><th>End location</th><th>Trip</th><th class="n">Time</th><th class="n">Km</th><th class="n">Speed</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <p class="sub" id="empty" style="margin:10px 0 0">No trips this month yet.</p>
@@ -289,6 +289,12 @@ function km(a,b){if(!hasLoc(a)||!hasLoc(b))return null;const r=Math.PI/180,dLa=(
 function tripKm(t){const tr=t.track||[];if(tr.length<1)return km(t.start,t.end);
   const pts=[];if(hasLoc(t.start))pts.push([t.start.lat,t.start.lng,t.start.acc||0]);tr.forEach(p=>pts.push([p[0],p[1],p[3]||0]));if(t.end&&hasLoc(t.end))pts.push([t.end.lat,t.end.lng,t.end.acc||0]);
   let sum=0,last=null;for(const p of pts){if(p[2]>100)continue;const q={lat:p[0],lng:p[1]};if(!last){last=q;continue}const d=km(last,q);if(d*1000>=Math.max(15,p[2])){sum+=d;last=q}}return sum}
+// average = km / time from start to end; top = highest GPS speed, or the fastest stretch between points
+function tripSpeed(t){const k=tripKm(t),endAt=t.end?new Date(t.end.at):new Date(),h=(endAt-new Date(t.start.at))/3600000;
+  const avg=k!=null&&h>0.01?Math.round(k/h):null;let max=null;const tr=t.track||[];
+  for(let i=0;i<tr.length;i++){let v=tr[i][4];if(v==null&&i>0&&(tr[i][3]||0)<=50&&(tr[i-1][3]||0)<=50&&tr[i][2]>tr[i-1][2]){v=km({lat:tr[i-1][0],lng:tr[i-1][1]},{lat:tr[i][0],lng:tr[i][1]})/((tr[i][2]-tr[i-1][2])/3600);if(v>250)v=null}
+    if(v!=null&&(max==null||v>max))max=v}
+  return{avg,max:max==null?null:Math.round(max)}}
 function routeUrl(t){const tr=t.track||[];const pts=[];if(hasLoc(t.start))pts.push([t.start.lat,t.start.lng]);
   const step=Math.max(1,Math.ceil(tr.length/8));for(let i=step;i<tr.length;i+=step)pts.push([tr[i][0],tr[i][1]]);if(t.end&&hasLoc(t.end))pts.push([t.end.lat,t.end.lng]);
   return pts.length>1?"https://www.google.com/maps/dir/"+pts.map(p=>(+p[0]).toFixed(5)+","+(+p[1]).toFixed(5)).join("/"):null}
@@ -395,7 +401,10 @@ function placeHtml(p,ref){if(!p)return"";
 
 // ---- live tracking: a GPS point every 10 seconds while a trip is open ----
 let watchId=null,trackTimer=null,lastFix=null,wake=null,liveAddr="",liveAddrAt=0,gpsErr="";
-function onFix(p){lastFix={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy),ts:Date.now()};gpsErr="";showLive()}
+function onFix(p){const f={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy),ts:Date.now(),spd:null};
+  if(num(p.coords.speed)&&p.coords.speed>=0)f.spd=p.coords.speed*3.6;
+  else if(lastFix&&f.ts-lastFix.ts>=2000&&f.acc<=50&&lastFix.acc<=50){const v=km(lastFix,f)/((f.ts-lastFix.ts)/3600000);if(v<250)f.spd=v}
+  lastFix=f;gpsErr="";showLive()}
 function onGpsErr(e){gpsErr=e.code===1?"Location permission is off for this page. Allow it in the browser settings.":"Waiting for a GPS signal…";showLive()}
 async function keepAwake(){try{if("wakeLock" in navigator&&document.visibilityState==="visible"&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null;showLive()})}}catch(_){}showLive()}
 function startTracking(){if(watchId!=null||!navigator.geolocation)return;
@@ -408,11 +417,13 @@ async function saveFix(){const o=open();if(!o||busy||saving)return;
   if(!lastFix||Date.now()-lastFix.ts>15000){navigator.geolocation.getCurrentPosition(onFix,onGpsErr,{enableHighAccuracy:true,maximumAge:5000,timeout:9000})}
   if(!lastFix||Date.now()-lastFix.ts>30000)return;
   const tr=o.track||[];const ts=Math.round(lastFix.ts/1000);if(tr.length&&tr[tr.length-1][2]===ts)return;
-  saving=true;try{await col.doc(o.id).update({track:tr.concat([[+lastFix.lat.toFixed(6),+lastFix.lng.toFixed(6),ts,lastFix.acc]])})}catch(_){}saving=false;
+  saving=true;try{await col.doc(o.id).update({track:tr.concat([[+lastFix.lat.toFixed(6),+lastFix.lng.toFixed(6),ts,lastFix.acc,lastFix.spd==null?null:Math.round(lastFix.spd)]])})}catch(_){}saving=false;
   if(Date.now()-liveAddrAt>60000){liveAddrAt=Date.now();const a=await lookup(lastFix.lat,lastFix.lng);if(a){liveAddr=a;showLive()}}}
 function showLive(){const o=open();const g=$("liveGps");if(!o){g.innerHTML="";return}
+  $("liveSpeed").textContent=lastFix&&lastFix.spd!=null&&Date.now()-lastFix.ts<30000?Math.round(lastFix.spd)+" km/h":"–";
   const n=(o.track||[]).length,k=tripKm(o);
   g.innerHTML='<span class="lbl">Now</span><span>'+(lastFix?'<b>'+lastFix.lat.toFixed(5)+", "+lastFix.lng.toFixed(5)+'</b> (±'+lastFix.acc+' m) · '+new Date(lastFix.ts).toLocaleTimeString("en-ZA",{hour12:false})+(liveAddr?'<br>'+esc(liveAddr):''):esc(gpsErr||"Finding GPS…"))+'</span>'
+    +(()=>{const sp=tripSpeed(o);return sp.max!=null?'<span class="lbl">Top speed</span><span><b>'+sp.max+' km/h</b> this trip</span>':''})()
     +'<span class="lbl">Recorded</span><span><b>'+n+'</b> GPS point'+(n===1?"":"s")+' · <b>'+(k!=null?k.toFixed(1):"0.0")+' km</b> so far</span>';
   $("liveNote").textContent=wake?"Screen kept on while you drive. Keep this page open: phones pause web pages when another app is in front.":"Keep this page open with the screen on: phones pause web pages when the screen locks."}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&open()){keepAwake();saveFix()}});
@@ -442,7 +453,7 @@ function render(){
     return '<tr><td class="tm">'+esc(ymd(d))+'</td><td class="tm">'+hm(d)+'</td><td class="loc">'+placeHtml(t.start,t.id+":start")+'</td>'
      +'<td class="tm">'+(e?hm(e)+(ymd(e)!==ymd(d)?" <small>("+esc(ymd(e))+")</small>":""):'<span class="pill open">Driving</span>')+'</td><td class="loc">'+placeHtml(t.end,t.id+":end")+'</td>'
      +'<td class="loc"><span class="pill'+(t.kind==="Private"?" priv":t.kind?"":" none")+'">'+esc(t.kind||(t.end?"Not chosen":"Driving"))+'</span>'+((t.track||[]).length&&routeUrl(t)?'<a href="'+routeUrl(t)+'" style="float:right;font-size:13px">Route</a>':'')+(t.kind!=="Business"?'':t.reason?'<br>'+esc(t.reason):(t.end?'<br><small>No reason yet: tap Edit</small>':''))+'</td>'
-     +'<td class="n">'+(m!=null?dur(m):"")+'</td><td class="n">'+(k!=null?k.toFixed(1)+(gps?"":"*"):"")+'</td><td><button class="link" type="button" data-ed="'+esc(t.id)+'">Edit</button></td></tr>'}).join("");
+     +'<td class="n">'+(m!=null?dur(m):"")+'</td><td class="n">'+(k!=null?k.toFixed(1)+(gps?"":"*"):"")+'</td><td class="n">'+(t.end?(()=>{const sp=tripSpeed(t);return (sp.avg!=null?"avg "+sp.avg:"")+(sp.max!=null?"<br>top "+sp.max:"")})():"")+'</td><td><button class="link" type="button" data-ed="'+esc(t.id)+'">Edit</button></td></tr>'}).join("");
   $("empty").hidden=rows.length>0;
   $("placeRows").innerHTML=places.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(pl=>{const v=trips.filter(t=>t.end&&matchPlace(t.end)===pl).length;
     return '<tr><td><span class="pname">'+esc(pl.name)+'</span><br><small class="sub">'+esc(pl.addr||(pl.lat.toFixed(5)+", "+pl.lng.toFixed(5)))+'</small></td><td>'+esc(pl.type)+'</td><td>'+(pl.kind?esc(pl.kind)+(pl.reason?": "+esc(pl.reason):""):"Nothing")+'</td><td class="n">'+v+'</td><td><button class="link" type="button" data-pe="'+esc(pl.id)+'">Edit</button></td></tr>'}).join("");
@@ -507,7 +518,7 @@ function renderDash(){if(view!=="dash")return;
   $("dBizShare").textContent=tot?Math.round(biz/tot*100)+"% of "+fmtKm(tot)+" km driven"+(dPeriod==="12m"?" in the last 12 months":""):"No finished trips in this period yet.";
   $("dSplit").innerHTML=tot?[[biz,"var(--blue)"],[pri,"var(--priv)"],[non,"var(--line)"]].filter(x=>x[0]>0).map(x=>'<span style="flex:'+x[0]+';background:'+x[1]+'"></span>').join(""):"";
   const n=list.length;
-  $("dTiles").innerHTML=[["Private km",fmtKm(pri)],["Trips",n],["Time driving",dur(mins)],["Average trip",n?fmtKm(tot/n)+" km":"–"],["Business trips",list.filter(t=>t.kind==="Business").length],["Not chosen",list.filter(t=>!t.kind).length]]
+  $("dTiles").innerHTML=[["Private km",fmtKm(pri)],["Trips",n],["Time driving",dur(mins)],["Average trip",n?fmtKm(tot/n)+" km":"–"],["Average speed",mins>1?Math.round(tot/(mins/60))+" km/h":"–"],["Top speed",(()=>{let b=null;list.forEach(t=>{const m=tripSpeed(t).max;if(m!=null&&(!b||m>b.m))b={m,t}});return b?b.m+" km/h on "+ymd(new Date(b.t.start.at)):"–"})()],["Time over 120 km/h",(()=>{let c=0;list.forEach(t=>(t.track||[]).forEach(p=>{if((p[4]??0)>120)c++}));return dur(c*10/60)})()],["Business trips",list.filter(t=>t.kind==="Business").length],["Not chosen",list.filter(t=>!t.kind).length]]
     .map(x=>'<div class="tile"><span class="lbl">'+x[0]+'</span><b>'+esc(x[1])+'</b></div>').join("");
   // months: last 12 months always for context, or months in "all"
   const now=new Date();let keys=[];if(dPeriod==="all"&&ms.length){const a=ms[ms.length-1];let d=new Date(+a.slice(0,4),+a.slice(5)-1,1);while(mkey(d)<=mkey(now)){keys.push(mkey(d));d=new Date(d.getFullYear(),d.getMonth()+1,1)}keys=keys.slice(-24)}
@@ -549,9 +560,9 @@ async function drawMap(list){const note=$("mapNote");let L;try{L=await loadLeafl
   setTimeout(()=>{map.invalidateSize();if(bounds.length)map.fitBounds(bounds,{padding:[20,20],maxZoom:15});else if(places.length)map.setView([places[0].lat,places[0].lng],12);else map.setView([-25.77,29.46],11)},50)}
 
 function csv(){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
-  const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Start place","End place","End place type","Business or private","Reason for stop","Duration (h:mm)","Km","Km from","GPS points"].map(q).join(",")];
+  const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Start place","End place","End place type","Business or private","Reason for stop","Duration (h:mm)","Km","Km from","GPS points","Average km/h","Top km/h"].map(q).join(",")];
   monthTrips().slice().reverse().forEach(t=>{const d=new Date(t.start.at),e=t.end&&new Date(t.end.at),m=mins(t),k=tripKm(t),s=t.start,n=t.end||{},np=(t.track||[]).length;
-    lines.push([ymd(d),hm(d),hasLoc(s)?s.lat.toFixed(6):"",hasLoc(s)?s.lng.toFixed(6):"",s.addr||"",e?ymd(e):"",e?hm(e):"",hasLoc(n)?n.lat.toFixed(6):"",hasLoc(n)?n.lng.toFixed(6):"",n.addr||"",matchPlace(s)?.name||"",matchPlace(n)?.name||"",matchPlace(n)?.type||"",t.kind||"",t.kind==="Business"?(t.reason||""):"",m!=null?dur(m):"",k!=null?k.toFixed(1):"",k==null?"":np?"GPS track":"Straight line",np].map(q).join(","))});
+    lines.push([ymd(d),hm(d),hasLoc(s)?s.lat.toFixed(6):"",hasLoc(s)?s.lng.toFixed(6):"",s.addr||"",e?ymd(e):"",e?hm(e):"",hasLoc(n)?n.lat.toFixed(6):"",hasLoc(n)?n.lng.toFixed(6):"",n.addr||"",matchPlace(s)?.name||"",matchPlace(n)?.name||"",matchPlace(n)?.type||"",t.kind||"",t.kind==="Business"?(t.reason||""):"",m!=null?dur(m):"",k!=null?k.toFixed(1):"",k==null?"":np?"GPS track":"Straight line",np,...(sp=>[sp.avg??"",sp.max??""])(tripSpeed(t))].map(q).join(","))});
   return lines.join("\r\n")}
 $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(csv());say("CSV copied. Paste it into Excel or an email.")}catch(_){say("Copy was blocked here. Use Download CSV instead.",true)}};
 
@@ -566,8 +577,8 @@ col={add:async d=>{const a=load();const id=Date.now().toString(36)+Math.random()
 window.addEventListener("storage",e=>{if(e.key===KEY)refresh();if(e.key===PKEY){try{places=JSON.parse(e.newValue||"[]")}catch(_){}render()}});
 $("dl").hidden=false;
 function saveFile(name,text){const b=new Blob(["\ufeff"+text],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
-$("dlPts").onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[["Trip started","Business or private","Date","Time","Latitude","Longitude","Accuracy (m)"].map(q).join(",")];
-  monthTrips().slice().reverse().forEach(t=>{const st=new Date(t.start.at);(t.track||[]).forEach(p=>{const d=new Date(p[2]*1000);lines.push([ymd(st)+" "+hm(st),t.kind||"",ymd(d),d.toLocaleTimeString("en-ZA",{hour12:false}),p[0],p[1],p[3]].map(q).join(","))})});
+$("dlPts").onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[["Trip started","Business or private","Date","Time","Latitude","Longitude","Accuracy (m)","Speed (km/h)"].map(q).join(",")];
+  monthTrips().slice().reverse().forEach(t=>{const st=new Date(t.start.at);(t.track||[]).forEach(p=>{const d=new Date(p[2]*1000);lines.push([ymd(st)+" "+hm(st),t.kind||"",ymd(d),d.toLocaleTimeString("en-ZA",{hour12:false}),p[0],p[1],p[3],p[4]??""].map(q).join(","))})});
   if(lines.length<2){say("No GPS points this month yet.",true);return}saveFile("Stuart_GPS_points_"+month+".csv",lines.join("\r\n"))};
 $("dl").onclick=()=>{const b=new Blob(["\ufeff"+csv()],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="Stuart_drive_log_"+month+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
 if(!navigator.geolocation)say("This browser has no GPS access.",true);
