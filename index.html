@@ -79,6 +79,9 @@ a{color:var(--blue)}
 .pill.none{background:var(--warn);color:#1F2A33}
 .why{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .pill.priv{background:#EDE3F3;color:#5B2C6F}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;width:100%;min-height:44px}
+.newplace{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:12px;padding:12px;border:2px dashed var(--green-dk);border-radius:10px;background:var(--green-tint)}
+.pname{font-weight:bold;color:var(--ink)}
 .fix{border:2px dashed var(--warn);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:50}
 .dlg[hidden]{display:none}
@@ -124,6 +127,7 @@ footer{color:var(--muted);font-size:12px;text-align:center}
       <div class="place" id="liveGps"></div>
       <span class="sub" id="liveNote">Keep this page open with the screen on: phones pause web pages when the screen locks.</span>
     </div>
+    <div class="newplace" id="newPlace" hidden><span id="newPlaceTxt"></span><button class="btn solid" type="button" id="newPlaceBtn">Save this place</button></div>
     <div class="fix" id="fix" hidden>
       <b id="fixTitle">Location couldn't be read here</b>
       <span class="sub" id="fixWhy"></span>
@@ -162,8 +166,30 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     <p class="sub" style="margin:10px 0 0">While you drive, a GPS point is saved every 10 seconds and Km follows those points. Km marked * is the straight line, for trips with no points.</p>
   </section>
 
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Saved places</h2><button class="btn" type="button" id="addHere">Save where I am now</button></div>
+    <p class="sub" style="margin:0 0 10px">Save a client's office, a shop or the branch once. When a trip starts or ends near it, the log shows the name and fills in Business or Private and the reason you saved.</p>
+    <div class="tbl"><table class="stack"><thead><tr><th>Place</th><th>Type</th><th>Fills in</th><th class="n">Visits</th><th></th></tr></thead><tbody id="placeRows"></tbody></table></div>
+    <p class="sub" id="placeEmpty" style="margin:10px 0 0">No saved places yet. After a trip ends somewhere new, tap Save this place.</p>
+  </section>
+
   <footer>FleetCam · Middleburg · Stuart's own log. Trips are saved on this phone: download the CSV each month.</footer>
 </div>
+
+<div class="dlg" id="pDlg" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="pT">
+  <h2 id="pT" style="margin:0">Save place</h2>
+  <span class="sub" id="pWhere"></span>
+  <label class="sub" for="pName">Name</label><input id="pName" autocomplete="off" placeholder="e.g. Bidvest Witbank, FleetCam Middleburg">
+  <label class="sub" for="pType">Type</label>
+  <select id="pType"><option>Client office</option><option>Client site</option><option>Shop</option><option>Supplier</option><option>FleetCam branch</option><option>Home</option><option>Other</option></select>
+  <label class="sub" for="pKind">When a trip ends here, fill in</label>
+  <select id="pKind"><option value="">Nothing, I'll choose</option><option value="Business">Business</option><option value="Private">Private</option></select>
+  <div id="pWhyBox" style="display:flex;flex-direction:column;gap:8px"><label class="sub" for="pWhy">Business reason to fill in</label><input id="pWhy" autocomplete="off" placeholder="e.g. Client visit, collect stock"></div>
+  <label class="sub" for="pRad">Counts as here within</label>
+  <select id="pRad"><option value="100">100 m</option><option value="200" selected>200 m</option><option value="500">500 m</option></select>
+  <div class="row"><button class="btn solid" type="button" id="pSave">Save</button><button class="btn" type="button" id="pCancel">Cancel</button><button class="btn danger" type="button" id="pDel" style="margin-left:auto">Delete place</button></div>
+  <p class="sub" id="pSure" hidden style="margin:0">Tap Delete place again to delete it. Your trips stay as they are.</p>
+</div></div>
 
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="dlgT">
   <h2 id="dlgT" style="margin:0">Edit trip</h2>
@@ -255,10 +281,12 @@ async function tap(kind){
     else{const t=open();if(!t){busy=false;render();return}ref=t.id;which="end";{const k=getKind($("kind"));await col.doc(ref).update({end:{at},kind:k,reason:k==="Business"?$("reason").value.trim():""})}}
     const p=await stamp();p.at=at;
     await col.doc(ref).update({[which]:p});
+    if(which==="end"){const pl=matchPlace(p),t=trips.find(x=>x.id===ref);const u=t&&fillFromPlace(t,pl);if(u){await col.doc(ref).update(u);if(u.kind)setKind($("kind"),"")}}
     if(!hasLoc(p)){fixFor={id:ref,which};showFix(p.locNote)}
     if(kind==="end"){const t=trips.find(x=>x.id===ref);setKind($("kind"),"");$("reason").value="";
       if(t&&!t.kind){say("Drive ended at "+hm(new Date(at))+". Now tap Business or Private for this trip.",true);busy=false;render();return}
       if(t&&t.kind==="Business"&&!t.reason){say("Drive ended at "+hm(new Date(at))+". Type the business reason below.",true);busy=false;render();return}}
+    if(kind==="end"){const pl=matchPlace(trips.find(x=>x.id===ref)?.end);if(pl){say("Arrived at "+pl.name+" ("+hm(new Date(at))+").");busy=false;render();return}}
     say(kind==="start"?"Drive started at "+hm(new Date(at))+(hasLoc(p)?".":". Location missing, see below."):"Drive ended at "+hm(new Date(at))+(hasLoc(p)?".":". Location missing, see below."),!hasLoc(p));
   }catch(e){say("Couldn't save: "+(e.message||e.code||e),true)}
   busy=false;render()}
@@ -273,11 +301,44 @@ $("fixSave").onclick=async()=>{if(!fixFor)return;const c=parseCoords($("fixCoord
   if(addr){p.addr=addr;delete p.addrNote}
   try{await col.doc(fixFor.id).update({[fixFor.which]:p});$("fix").hidden=true;fixFor=null;say("Location saved.")}catch(e){say("Couldn't save: "+(e.message||e.code),true)}};
 
-function placeHtml(p,cls){if(!p)return"";
-  const parts=[];if(p.addr)parts.push(esc(p.addr));
+// ---- saved places (on this phone) ----
+const PKEY="fleetcam-stuart-places";
+let places=(()=>{try{return JSON.parse(localStorage.getItem(PKEY)||"[]")}catch(_){return[]}})();
+const savePlaces=()=>{try{localStorage.setItem(PKEY,JSON.stringify(places))}catch(_){say("This browser won't save places.",true)}};
+function matchPlace(p){if(!hasLoc(p))return null;let best=null,bd=1e9;for(const pl of places){const d=km(p,pl)*1000;if(d<=(pl.radius||200)&&d<bd){bd=d;best=pl}}return best}
+let pEdit=null;
+function openPlace(pl,loc){pEdit=pl?{...pl}:{lat:loc.lat,lng:loc.lng,addr:loc.addr||""};$("pT").textContent=pl?"Edit place":"Save place";
+  $("pWhere").textContent=(pEdit.addr?pEdit.addr+" · ":"")+pEdit.lat.toFixed(5)+", "+pEdit.lng.toFixed(5);
+  $("pName").value=pEdit.name||"";$("pType").value=pEdit.type||"Client office";$("pKind").value=pEdit.kind||"";$("pWhy").value=pEdit.reason||"";$("pRad").value=String(pEdit.radius||200);
+  $("pWhyBox").hidden=$("pKind").value!=="Business";$("pDel").hidden=!pl;$("pSure").hidden=true;$("pDlg").hidden=false;$("pName").focus()}
+$("pKind").onchange=()=>{$("pWhyBox").hidden=$("pKind").value!=="Business"};
+$("pCancel").onclick=()=>{$("pDlg").hidden=true;pEdit=null};
+$("pSave").onclick=async()=>{if(!pEdit)return;const name=$("pName").value.trim();if(!name){$("pName").focus();return}
+  Object.assign(pEdit,{name,type:$("pType").value,kind:$("pKind").value,reason:$("pKind").value==="Business"?$("pWhy").value.trim():"",radius:+$("pRad").value});
+  if(pEdit.id)places=places.map(x=>x.id===pEdit.id?pEdit:x);else{pEdit.id="p"+Date.now().toString(36);places.push(pEdit)}
+  savePlaces();const pl=pEdit;$("pDlg").hidden=true;pEdit=null;
+  // fill in recent ended trips at this place that are still missing a choice
+  let n=0;for(const t of trips.filter(t=>t.end&&matchPlace(t.end)===places.find(x=>x.id===pl.id))){const u=fillFromPlace(t,pl);if(u){await col.doc(t.id).update(u);n++}}
+  say(pl.name+" saved."+(n?" Filled in "+n+" trip"+(n>1?"s":"")+".":""));render()};
+$("pDel").onclick=()=>{if(!pEdit||!pEdit.id)return;if($("pSure").hidden){$("pSure").hidden=false;return}
+  places=places.filter(x=>x.id!==pEdit.id);savePlaces();$("pDlg").hidden=true;pEdit=null;say("Place deleted.");render()};
+function fillFromPlace(t,pl){if(!pl)return null;const u={};if(!t.kind&&pl.kind){u.kind=pl.kind;if(pl.kind==="Private")u.reason=""}
+  if((u.kind||t.kind)==="Business"&&!t.reason&&pl.reason)u.reason=pl.reason;return Object.keys(u).length?u:null}
+$("addHere").onclick=async()=>{say("Finding where you are…");const p=await getPos();if(p.err){say(p.err,true);return}
+  const near=matchPlace(p);if(near){say("You're already at "+near.name+".");openPlace(near);return}
+  const a=await lookup(p.lat,p.lng);say("");openPlace(null,{lat:p.lat,lng:p.lng,addr:a||""})};
+document.addEventListener("click",e=>{const r=e.target.dataset&&e.target.dataset.sp;if(r){const[id,w]=r.split(":");const t=trips.find(x=>x.id===id);if(t&&t[w])openPlace(null,t[w])}
+  const pe=e.target.dataset&&e.target.dataset.pe;if(pe){const pl=places.find(x=>x.id===pe);if(pl)openPlace(pl)}});
+$("newPlaceBtn").onclick=()=>{const l=lastEnded();if(l&&hasLoc(l.end))openPlace(null,l.end)};
+const lastEnded=()=>trips.filter(t=>t.end).sort((a,b)=>a.start.at<b.start.at?1:-1)[0];
+
+function placeHtml(p,ref){if(!p)return"";
+  const parts=[],pl=matchPlace(p);if(pl)parts.push('<span class="pname">'+esc(pl.name)+'</span> <span class="pill">'+esc(pl.type)+'</span><br>');
+  if(p.addr)parts.push(esc(p.addr));
   if(hasLoc(p))parts.push('<small>'+esc(coordTxt(p))+(num(p.acc)?" (±"+p.acc+" m)":"")+(p.manual?" · added by hand":"")+' · <a href="'+mapUrl(p)+'">Map</a></small>');
   else parts.push('<small>No GPS'+(p.locNote?": "+esc(p.locNote):"")+'</small>');
   if(!p.addr&&p.addrNote)parts.push('<small>'+esc(p.addrNote)+'</small>');
+  if(!pl&&hasLoc(p)&&ref)parts.push('<button class="link" type="button" data-sp="'+esc(ref)+'">Save as place</button>');
   return parts.join("")}
 
 // ---- live tracking: a GPS point every 10 seconds while a trip is open ----
@@ -326,11 +387,16 @@ function render(){
   $("month").innerHTML=list.map(m=>'<option value="'+m+'"'+(m===month?" selected":"")+'>'+MONTHS[+m.slice(5)-1]+" "+m.slice(0,4)+'</option>').join("");
   const rows=monthTrips();let tm=0,tk=0,tb=0;
   $("rows").innerHTML=rows.map(t=>{const d=new Date(t.start.at),e=t.end&&new Date(t.end.at),m=mins(t),k=tripKm(t),gps=(t.track||[]).length>0;if(m)tm+=m;if(k){tk+=k;if(t.kind==="Business")tb+=k}
-    return '<tr><td class="tm">'+esc(ymd(d))+'</td><td class="tm">'+hm(d)+'</td><td class="loc">'+placeHtml(t.start)+'</td>'
-     +'<td class="tm">'+(e?hm(e)+(ymd(e)!==ymd(d)?" <small>("+esc(ymd(e))+")</small>":""):'<span class="pill open">Driving</span>')+'</td><td class="loc">'+placeHtml(t.end)+'</td>'
+    return '<tr><td class="tm">'+esc(ymd(d))+'</td><td class="tm">'+hm(d)+'</td><td class="loc">'+placeHtml(t.start,t.id+":start")+'</td>'
+     +'<td class="tm">'+(e?hm(e)+(ymd(e)!==ymd(d)?" <small>("+esc(ymd(e))+")</small>":""):'<span class="pill open">Driving</span>')+'</td><td class="loc">'+placeHtml(t.end,t.id+":end")+'</td>'
      +'<td class="loc"><span class="pill'+(t.kind==="Private"?" priv":t.kind?"":" none")+'">'+esc(t.kind||(t.end?"Not chosen":"Driving"))+'</span>'+((t.track||[]).length&&routeUrl(t)?'<a href="'+routeUrl(t)+'" style="float:right;font-size:13px">Route</a>':'')+(t.kind!=="Business"?'':t.reason?'<br>'+esc(t.reason):(t.end?'<br><small>No reason yet: tap Edit</small>':''))+'</td>'
      +'<td class="n">'+(m!=null?dur(m):"")+'</td><td class="n">'+(k!=null?k.toFixed(1)+(gps?"":"*"):"")+'</td><td><button class="link" type="button" data-ed="'+esc(t.id)+'">Edit</button></td></tr>'}).join("");
   $("empty").hidden=rows.length>0;
+  $("placeRows").innerHTML=places.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(pl=>{const v=trips.filter(t=>t.end&&matchPlace(t.end)===pl).length;
+    return '<tr><td><span class="pname">'+esc(pl.name)+'</span><br><small class="sub">'+esc(pl.addr||(pl.lat.toFixed(5)+", "+pl.lng.toFixed(5)))+'</small></td><td>'+esc(pl.type)+'</td><td>'+(pl.kind?esc(pl.kind)+(pl.reason?": "+esc(pl.reason):""):"Nothing")+'</td><td class="n">'+v+'</td><td><button class="link" type="button" data-pe="'+esc(pl.id)+'">Edit</button></td></tr>'}).join("");
+  $("placeEmpty").hidden=places.length>0;
+  {const l=lastEnded();const show=!o&&l&&hasLoc(l.end)&&!matchPlace(l.end)&&Date.now()-new Date(l.end.at)<3600000;$("newPlace").hidden=!show;
+   if(show)$("newPlaceTxt").textContent="New stop"+(l.end.addr?": "+l.end.addr:"")+". Save it so next time it's filled in for you.";}
   $("tTrips").textContent=rows.length;$("tTime").textContent=dur(tm);$("tKm").textContent=tk.toFixed(0)+" km";$("tBiz").textContent=tb.toFixed(0)+" km"}
 const monthTrips=()=>trips.filter(t=>ymd(new Date(t.start.at)).slice(0,7)===month).sort((a,b)=>a.start.at<b.start.at?1:-1);
 
@@ -354,9 +420,9 @@ $("eDel").onclick=async()=>{if(!editing)return;if($("eSure").hidden){$("eSure").
   try{await col.doc(editing.id).delete();$("dlg").hidden=true;editing=null;say("Trip deleted.")}catch(e){say("Couldn't delete: "+(e.message||e.code),true)}};
 
 function csv(){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
-  const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Business or private","Reason for stop","Duration (h:mm)","Km","Km from","GPS points"].map(q).join(",")];
+  const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Start place","End place","End place type","Business or private","Reason for stop","Duration (h:mm)","Km","Km from","GPS points"].map(q).join(",")];
   monthTrips().slice().reverse().forEach(t=>{const d=new Date(t.start.at),e=t.end&&new Date(t.end.at),m=mins(t),k=tripKm(t),s=t.start,n=t.end||{},np=(t.track||[]).length;
-    lines.push([ymd(d),hm(d),hasLoc(s)?s.lat.toFixed(6):"",hasLoc(s)?s.lng.toFixed(6):"",s.addr||"",e?ymd(e):"",e?hm(e):"",hasLoc(n)?n.lat.toFixed(6):"",hasLoc(n)?n.lng.toFixed(6):"",n.addr||"",t.kind||"",t.kind==="Business"?(t.reason||""):"",m!=null?dur(m):"",k!=null?k.toFixed(1):"",k==null?"":np?"GPS track":"Straight line",np].map(q).join(","))});
+    lines.push([ymd(d),hm(d),hasLoc(s)?s.lat.toFixed(6):"",hasLoc(s)?s.lng.toFixed(6):"",s.addr||"",e?ymd(e):"",e?hm(e):"",hasLoc(n)?n.lat.toFixed(6):"",hasLoc(n)?n.lng.toFixed(6):"",n.addr||"",matchPlace(s)?.name||"",matchPlace(n)?.name||"",matchPlace(n)?.type||"",t.kind||"",t.kind==="Business"?(t.reason||""):"",m!=null?dur(m):"",k!=null?k.toFixed(1):"",k==null?"":np?"GPS track":"Straight line",np].map(q).join(","))});
   return lines.join("\r\n")}
 $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(csv());say("CSV copied. Paste it into Excel or an email.")}catch(_){say("Copy was blocked here. Use Download CSV instead.",true)}};
 
@@ -368,7 +434,7 @@ const refresh=()=>{trips=load();render()};
 col={add:async d=>{const a=load();const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);a.push({id,...d});persist(a);refresh();return{id}},
   doc:id=>({update:async u=>{const a=load();const i=a.findIndex(t=>t.id===id);if(i<0)throw new Error("Trip not found");Object.assign(a[i],u);persist(a);refresh()},
             delete:async()=>{persist(load().filter(t=>t.id!==id));refresh()}})};
-window.addEventListener("storage",e=>{if(e.key===KEY)refresh()});
+window.addEventListener("storage",e=>{if(e.key===KEY)refresh();if(e.key===PKEY){try{places=JSON.parse(e.newValue||"[]")}catch(_){}render()}});
 $("dl").hidden=false;
 function saveFile(name,text){const b=new Blob(["\ufeff"+text],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
 $("dlPts").onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[["Trip started","Business or private","Date","Time","Latitude","Longitude","Accuracy (m)"].map(q).join(",")];
