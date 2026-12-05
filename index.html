@@ -100,6 +100,7 @@ footer{color:var(--muted);font-size:12px;text-align:center}
   </header>
 
   <div id="status" class="msg" hidden></div>
+  <div id="carBanner" class="msg" hidden style="font-size:16px;font-weight:bold">Car connected. Tap Business or Private and the drive starts straight away.</div>
 
   <section class="card" id="clock">
     <h2 id="clockTitle">Ready to drive</h2>
@@ -196,7 +197,9 @@ function setKind(box,k){box.querySelectorAll("button").forEach(b=>b.setAttribute
 // the trip the Business/Private buttons apply to: the open trip, else the last ended trip still missing a choice
 const target=()=>open();
 const getKind=box=>box.querySelector('[aria-pressed="true"]')?.dataset.k||"";
-$("kind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;setKind($("kind"),k);const t=target();if(t&&col)col.doc(t.id).update({kind:k,...(k==="Private"?{reason:""}:{})}).catch(()=>{});render()};
+let carMode=false;
+$("kind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;setKind($("kind"),k);
+  if(carMode&&!open()){carMode=false;$("carBanner").hidden=true;tap("start");return}const t=target();if(t&&col)col.doc(t.id).update({kind:k,...(k==="Private"?{reason:""}:{})}).catch(()=>{});render()};
 $("eKind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)setKind($("eKind"),k)};
 $("reason").onchange=()=>{const t=target();if(t&&col)col.doc(t.id).update({reason:$("reason").value.trim()}).catch(()=>{})};
 function say(t,err){const s=$("status");s.textContent=t;s.className="msg"+(err?" err":"");s.hidden=!t}
@@ -371,6 +374,11 @@ $("dlPts").onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';cons
 $("dl").onclick=()=>{const b=new Blob(["\ufeff"+csv()],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="Stuart_drive_log_"+month+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
 if(!navigator.geolocation)say("This browser has no GPS access.",true);
 refresh();
+// Phone automation: open ?car=start when the phone connects to the car, ?car=end when it disconnects
+{const p=new URLSearchParams(location.search).get("car");
+ if(p){try{history.replaceState(null,"",location.pathname)}catch(_){}
+  if(p==="start"&&!open()){carMode=true;$("carBanner").hidden=false;$("clock").scrollIntoView({block:"start"})}
+  else if(p==="end"&&open()){say("Car disconnected: ending the drive…");tap("end")}}}
 }
 </script>
 </body>
