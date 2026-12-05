@@ -100,18 +100,17 @@ footer{color:var(--muted);font-size:12px;text-align:center}
   </header>
 
   <div id="status" class="msg" hidden></div>
-  <div id="carBanner" class="msg" hidden style="font-size:16px;font-weight:bold">Car connected. Tap Business or Private and the drive starts straight away.</div>
 
   <section class="card" id="clock">
     <h2 id="clockTitle">Ready to drive</h2>
-    <p class="sub" style="margin:0" id="clockHint">Tap Business or Private, then Start driving. The date, time, latitude, longitude and street address are saved for you.</p>
+    <p class="sub" style="margin:0" id="clockHint">Tap Start driving when you leave. The date, time, latitude, longitude and street address are saved for you. Pick Business or Private before or after the trip.</p>
     <div class="why" id="why">
       <span class="lbl" id="whyTitle">Before you drive, tap one: business or private?</span>
       <div class="kind" id="kind"><button type="button" data-k="Business" aria-pressed="false">Business</button><button type="button" data-k="Private" aria-pressed="false">Private</button></div>
       <div id="reasonBox" hidden style="display:flex;flex-direction:column;gap:8px">
       <label class="sub" for="reason">Business reason for this stop</label>
       <input id="reason" autocomplete="off" placeholder="e.g. Install at client, collect stock">
-      <span class="sub">You can type it now or while you drive. It saves when you tap End driving, and you can change it later with Edit.</span>
+      <span class="sub">Type it before, during or after the trip. You can change it later with Edit.</span>
       </div>
     </div>
     <div class="two">
@@ -195,13 +194,14 @@ let col=null,trips=[],month=ymd(new Date()).slice(0,7),fixFor=null,editing=null,
 function setKind(box,k){box.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));
   const r=box.id==="kind"?$("reasonBox"):$("eWhyBox");if(r)r.hidden=k!=="Business"}
 // the trip the Business/Private buttons apply to: the open trip, else the last ended trip still missing a choice
-const target=()=>open();
+// trip the Business/Private buttons apply to: the open trip, else the last ended trip still missing a choice or business reason
+const pendingTrip=()=>{const l=trips.filter(t=>t.end).sort((a,b)=>a.start.at<b.start.at?1:-1)[0];return l&&(!l.kind||(l.kind==="Business"&&!l.reason))?l:null};
+const target=()=>open()||pendingTrip();
 const getKind=box=>box.querySelector('[aria-pressed="true"]')?.dataset.k||"";
-let carMode=false;
 $("kind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;setKind($("kind"),k);
-  if(carMode&&!open()){carMode=false;$("carBanner").hidden=true;tap("start");return}const t=target();if(t&&col)col.doc(t.id).update({kind:k,...(k==="Private"?{reason:""}:{})}).catch(()=>{});render()};
+const t=target();if(t&&col)col.doc(t.id).update({kind:k,...(k==="Private"?{reason:""}:{})}).then(()=>{if(t.end)say(k+" saved for the trip that ended at "+hm(new Date(t.end.at))+".")}).catch(()=>{});render()};
 $("eKind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)setKind($("eKind"),k)};
-$("reason").onchange=()=>{const t=target();if(t&&col)col.doc(t.id).update({reason:$("reason").value.trim()}).catch(()=>{})};
+$("reason").onchange=()=>{const t=target();if(t&&col)col.doc(t.id).update({reason:$("reason").value.trim()}).then(()=>{if(t.end)say("Business reason saved.")}).catch(()=>{})};
 function say(t,err){const s=$("status");s.textContent=t;s.className="msg"+(err?" err":"");s.hidden=!t}
 const hasLoc=p=>p&&num(p.lat)&&num(p.lng);
 const coordTxt=p=>hasLoc(p)?p.lat.toFixed(5)+", "+p.lng.toFixed(5):"";
@@ -250,14 +250,15 @@ async function tap(kind){
   const at=new Date().toISOString();
   try{
     let ref,which;
-    if(kind==="start"){const k=getKind($("kind"));if(!k){say("Tap Business or Private first.",true);busy=false;render();return}
+    if(kind==="start"){const k=pendingTrip()?"":getKind($("kind"));
       const r=await col.add({start:{at},end:null,kind:k,reason:k==="Business"?$("reason").value.trim():"",createdAt:at});ref=r.id;which="start"}
     else{const t=open();if(!t){busy=false;render();return}ref=t.id;which="end";{const k=getKind($("kind"));await col.doc(ref).update({end:{at},kind:k,reason:k==="Business"?$("reason").value.trim():""})}}
     const p=await stamp();p.at=at;
     await col.doc(ref).update({[which]:p});
     if(!hasLoc(p)){fixFor={id:ref,which};showFix(p.locNote)}
     if(kind==="end"){const t=trips.find(x=>x.id===ref);setKind($("kind"),"");$("reason").value="";
-      if(t&&t.kind==="Business"&&!t.reason){say("Drive ended at "+hm(new Date(at))+". No business reason yet: add it with Edit in the trips list.",true);busy=false;render();return}}
+      if(t&&!t.kind){say("Drive ended at "+hm(new Date(at))+". Now tap Business or Private for this trip.",true);busy=false;render();return}
+      if(t&&t.kind==="Business"&&!t.reason){say("Drive ended at "+hm(new Date(at))+". Type the business reason below.",true);busy=false;render();return}}
     say(kind==="start"?"Drive started at "+hm(new Date(at))+(hasLoc(p)?".":". Location missing, see below."):"Drive ended at "+hm(new Date(at))+(hasLoc(p)?".":". Location missing, see below."),!hasLoc(p));
   }catch(e){say("Couldn't save: "+(e.message||e.code||e),true)}
   busy=false;render()}
@@ -303,17 +304,19 @@ function showLive(){const o=open();const g=$("liveGps");if(!o){g.innerHTML="";re
   $("liveNote").textContent=wake?"Screen kept on while you drive. Keep this page open: phones pause web pages when another app is in front.":"Keep this page open with the screen on: phones pause web pages when the screen locks."}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&open()){keepAwake();saveFix()}});
 
-let tick=null;
+let tick=null,lastTg=null;
 function render(){
   const o=open();
-  $("startBtn").disabled=busy||!col||!!o||!getKind($("kind"));$("endBtn").disabled=busy||!col||!o;
+  $("startBtn").disabled=busy||!col||!!o;$("endBtn").disabled=busy||!col||!o;
   $("clockTitle").textContent=o?"Driving":"Ready to drive";
-  $("clockHint").textContent=o?"Tap End driving when you arrive.":"Tap Business or Private, then Start driving. The date, time, latitude, longitude and street address are saved for you.";
+  $("clockHint").textContent=o?"Tap End driving when you arrive.":"Tap Start driving when you leave. Pick Business or Private before or after the trip.";
   $("live").hidden=!o;clearInterval(tick);
   if(o&&!busy)startTracking();else if(!o)stopTracking();showLive();
   $("why").hidden=false;
-  $("whyTitle").textContent=o?"This trip is":"Before you drive, tap one: business or private?";
-  if(o&&document.activeElement!==$("reason")){setKind($("kind"),o.kind||"");$("reason").value=o.reason||""}
+  {const pd=o?null:pendingTrip(),tg=o||pd;
+   $("whyTitle").textContent=o?(o.kind?"This trip is":"Business or private? Pick now or after the trip."):pd?(pd.kind?"Trip ended at "+hm(new Date(pd.end.at))+": type the business reason":"Trip ended at "+hm(new Date(pd.end.at))+": business or private?"):"Business or private? Pick now or after the trip.";
+   if(tg&&document.activeElement!==$("reason")){setKind($("kind"),tg.kind||"");$("reason").value=tg.reason||""}
+   if(!tg&&lastTg){setKind($("kind"),"");$("reason").value=""}lastTg=tg?tg.id:null}
   if(o){const upd=()=>{$("liveClock").textContent=dur((Date.now()-new Date(o.start.at))/60000)};upd();tick=setInterval(upd,15000);
     const s=o.start;$("livePlace").innerHTML='<span class="lbl">Started</span><b>'+esc(ymd(new Date(s.at))+" "+hm(new Date(s.at)))+'</b>'
       +'<span class="lbl">From</span><span>'+(s.addr?esc(s.addr):hasLoc(s)?"":"No GPS yet")+(hasLoc(s)?'<br><b>'+esc(coordTxt(s))+'</b> · <a href="'+mapUrl(s)+'">Map</a>':"")+'</span>'}
@@ -377,7 +380,7 @@ refresh();
 // Phone automation: open ?car=start when the phone connects to the car, ?car=end when it disconnects
 {const p=new URLSearchParams(location.search).get("car");
  if(p){try{history.replaceState(null,"",location.pathname)}catch(_){}
-  if(p==="start"&&!open()){carMode=true;$("carBanner").hidden=false;$("clock").scrollIntoView({block:"start"})}
+  if(p==="start"&&!open()){say("Car connected: starting the drive…");tap("start")}
   else if(p==="end"&&open()){say("Car disconnected: ending the drive…");tap("end")}}}
 }
 </script>
