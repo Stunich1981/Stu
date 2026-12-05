@@ -16,15 +16,15 @@
   --blue:#0078B7;--blue-dk:#0A5C8A;--blue-tint:#D6EAF6;
   --green:#8FC74B;--green-dk:#5F8F2C;--green-tint:#E8F4D8;
   --ink:#1F2A33;--muted:#5B6B76;--line:#E2EAEE;--soft:#F4F7F9;--bg:#FEFEFE;--panel:#FFFFFF;
-  --warn:#E8A33D;--bad:#C0392B;--on-blue:#FFFFFF;
+  --warn:#E8A33D;--priv:#C9661E;--priv-tint:#F8E6D8;--priv-ink:#8A4210;--bad:#C0392B;--on-blue:#FFFFFF;
   --font:Arial,"Helvetica Neue",Helvetica,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --blue:#4FA8DC;--blue-dk:#8CC6EA;--blue-tint:#14334A;--green:#B7DE86;--green-dk:#B7DE86;--green-tint:#1E3A22;
-  --ink:#E8F4FB;--muted:#94A8B8;--line:#1F4660;--soft:#0F2A3B;--bg:#0A2230;--panel:#0F2B3D;--on-blue:#0A2230;color-scheme:dark}}
+  --ink:#E8F4FB;--muted:#94A8B8;--line:#1F4660;--soft:#0F2A3B;--bg:#0A2230;--panel:#0F2B3D;--on-blue:#0A2230;--priv:#DB8247;--priv-tint:#3A2616;--priv-ink:#F0B88E;color-scheme:dark}}
 :root[data-theme="dark"]{
   --blue:#4FA8DC;--blue-dk:#8CC6EA;--blue-tint:#14334A;--green:#B7DE86;--green-dk:#B7DE86;--green-tint:#1E3A22;
-  --ink:#E8F4FB;--muted:#94A8B8;--line:#1F4660;--soft:#0F2A3B;--bg:#0A2230;--panel:#0F2B3D;--on-blue:#0A2230;color-scheme:dark}
+  --ink:#E8F4FB;--muted:#94A8B8;--line:#1F4660;--soft:#0F2A3B;--bg:#0A2230;--panel:#0F2B3D;--on-blue:#0A2230;--priv:#DB8247;--priv-tint:#3A2616;--priv-ink:#F0B88E;color-scheme:dark}
 [hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;overflow-x:clip}
@@ -73,12 +73,33 @@ a{color:var(--blue)}
 .msg.err{background:#F8DEDA;color:#8E2A20}
 .kind{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kind button{font:inherit;font-size:18px;font-weight:bold;min-height:60px;border-radius:10px;border:2px solid var(--blue);background:transparent;color:var(--blue);cursor:pointer}
-.kind button[data-k="Private"]{border-color:#7D3C98;color:#7D3C98}
+.kind button[data-k="Private"]{border-color:var(--priv);color:var(--priv)}
 .kind button[data-k="Business"][aria-pressed="true"]{background:var(--blue);color:#fff}
-.kind button[data-k="Private"][aria-pressed="true"]{background:#7D3C98;color:#fff}
+.kind button[data-k="Private"][aria-pressed="true"]{background:var(--priv);color:#fff}
 .pill.none{background:var(--warn);color:#1F2A33}
 .why{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}
-.pill.priv{background:#EDE3F3;color:#5B2C6F}
+.pill.priv{background:var(--priv-tint);color:var(--priv-ink)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tabs button{font:inherit;font-weight:bold;font-size:16px;padding:10px 18px;min-height:44px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--blue);border-bottom-color:var(--blue)}
+.lead{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr);gap:16px;align-items:center}
+@media(max-width:600px){.lead{grid-template-columns:minmax(0,1fr)}}
+.hero b{display:block;font-size:clamp(40px,9vw,56px);line-height:1.05;color:var(--blue);font-variant-numeric:tabular-nums}
+.split{display:flex;gap:2px;height:14px;border-radius:4px;overflow:hidden;margin:8px 0 6px}
+.split span{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.cols{display:flex;align-items:flex-end;gap:4px;height:180px;padding-top:18px;border-bottom:1px solid var(--line);position:relative}
+.cols .c{flex:1;display:flex;flex-direction:column-reverse;gap:2px;height:100%;justify-content:flex-start;position:relative;cursor:default}
+.cols .c span{display:block;width:100%;border-radius:0}
+.cols .c span:last-child{border-radius:4px 4px 0 0}
+.cols .c .v{position:absolute;left:0;right:0;text-align:center;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.xl{display:flex;gap:4px;font-size:11px;color:var(--muted);margin-top:4px}.xl span{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
+.c:hover span,.c:focus span{filter:brightness(1.12)}
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:240px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+#map{height:360px;border-radius:8px;border:1px solid var(--line);background:var(--soft)}
+.attn li{margin:4px 0}
 select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;width:100%;min-height:44px}
 .newplace{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:12px;padding:12px;border:2px dashed var(--green-dk);border-radius:10px;background:var(--green-tint)}
 .pname{font-weight:bold;color:var(--ink)}
@@ -102,7 +123,9 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     <div class="t"><h1>Stuart Drive Log</h1><span class="sub">Middleburg branch · date, time, GPS and street address for each drive</span></div>
   </header>
 
+  <nav class="tabs" role="tablist"><button type="button" role="tab" id="tabLog" aria-selected="true">Log</button><button type="button" role="tab" id="tabDash" aria-selected="false">Dashboard</button></nav>
   <div id="status" class="msg" hidden></div>
+  <div id="logView" style="display:flex;flex-direction:column;gap:20px">
 
   <section class="card" id="clock">
     <h2 id="clockTitle">Ready to drive</h2>
@@ -172,6 +195,35 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     <div class="tbl"><table class="stack"><thead><tr><th>Place</th><th>Type</th><th>Fills in</th><th class="n">Visits</th><th></th></tr></thead><tbody id="placeRows"></tbody></table></div>
     <p class="sub" id="placeEmpty" style="margin:10px 0 0">No saved places yet. After a trip ends somewhere new, tap Save this place.</p>
   </section>
+
+  </div>
+
+  <div id="dashView" hidden style="display:flex;flex-direction:column;gap:20px">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:22px" id="dTitle">Dashboard</h2>
+      <div class="row"><label class="sub" for="dPeriod">Period</label><select id="dPeriod" style="width:auto"></select></div></div>
+    <section class="card lead">
+      <div class="hero"><span class="lbl">Business km</span><b id="dBizKm">0</b><span class="sub" id="dBizShare"></span>
+        <div class="split" id="dSplit" aria-hidden="true"></div>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Business</span><span><i style="background:var(--priv)"></i>Private</span><span><i style="background:var(--line)"></i>Not chosen</span></div></div>
+      <div class="tiles" id="dTiles"></div>
+    </section>
+    <section class="card"><h2>Km by month, business and private</h2>
+      <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--blue)"></i>Business</span><span><i style="background:var(--priv)"></i>Private</span><span><i style="background:var(--muted)"></i>Not chosen</span></div>
+      <div class="cols" id="dMonths"></div><div class="xl" id="dMonthsX"></div></section>
+    <div class="dgrid">
+      <section class="card"><h2>Trips by day of the week</h2><div class="cols" id="dDays"></div><div class="xl" id="dDaysX"></div></section>
+      <section class="card"><h2>Trips by start time</h2><div class="cols" id="dHours"></div><div class="xl" id="dHoursX"></div></section>
+    </div>
+    <section class="card"><h2>Top places</h2>
+      <div class="tbl"><table class="stack"><thead><tr><th>Place</th><th>Type</th><th class="n">Visits</th><th class="n">Time there</th><th class="n">Business km</th><th>Last visit</th></tr></thead><tbody id="dPlaces"></tbody></table></div>
+      <p class="sub" id="dPlacesEmpty" style="margin:10px 0 0">No visits to saved places in this period. Save places from the Log tab.</p>
+      <p class="sub" style="margin:10px 0 0">Time there runs from arriving until the next trip starts from the same place on the same day.</p></section>
+    <section class="card"><h2>Routes</h2><div id="map" role="img" aria-label="Map of routes driven in this period"></div>
+      <div class="legend" style="margin-top:8px"><span><i style="background:var(--blue)"></i>Business</span><span><i style="background:var(--priv)"></i>Private</span><span><i style="background:#8A97A0"></i>Not chosen</span><span><i style="background:var(--green-dk);border-radius:50%"></i>Saved place</span></div>
+      <p class="sub" id="mapNote" style="margin:8px 0 0"></p></section>
+    <section class="card"><h2>Needs your attention</h2><ul class="attn" id="dAttn" style="margin:0;padding-left:20px"></ul><p class="sub" id="dAttnOk" style="margin:0">Every trip in this period has Business or Private and a business reason.</p></section>
+  </div>
+  <div class="tip" id="tip" hidden></div>
 
   <footer>FleetCam · Middleburg · Stuart's own log. Trips are saved on this phone: download the CSV each month.</footer>
 </div>
@@ -397,16 +449,17 @@ function render(){
   $("placeEmpty").hidden=places.length>0;
   {const l=lastEnded();const show=!o&&l&&hasLoc(l.end)&&!matchPlace(l.end)&&Date.now()-new Date(l.end.at)<3600000;$("newPlace").hidden=!show;
    if(show)$("newPlaceTxt").textContent="New stop"+(l.end.addr?": "+l.end.addr:"")+". Save it so next time it's filled in for you.";}
-  $("tTrips").textContent=rows.length;$("tTime").textContent=dur(tm);$("tKm").textContent=tk.toFixed(0)+" km";$("tBiz").textContent=tb.toFixed(0)+" km"}
+  $("tTrips").textContent=rows.length;$("tTime").textContent=dur(tm);$("tKm").textContent=tk.toFixed(0)+" km";if(view==="dash"&&!trackTimerBusy())renderDash();$("tBiz").textContent=tb.toFixed(0)+" km"}
 const monthTrips=()=>trips.filter(t=>ymd(new Date(t.start.at)).slice(0,7)===month).sort((a,b)=>a.start.at<b.start.at?1:-1);
 
 $("month").onchange=e=>{month=e.target.value;render()};
 $("startBtn").onclick=()=>tap("start");
 $("endBtn").onclick=()=>tap("end");
 
-$("rows").onclick=e=>{const id=e.target.dataset&&e.target.dataset.ed;if(!id)return;const t=trips.find(x=>x.id===id);if(!t)return;editing=t;
+$("rows").onclick=e=>{const id=e.target.dataset&&e.target.dataset.ed;if(id)openEdit(id)};
+function openEdit(id){const t=trips.find(x=>x.id===id);if(!t)return;editing=t;
   setKind($("eKind"),t.kind||"");$("eWhy").value=t.reason||"";$("eSA").value=t.start.addr||"";$("eSC").value=coordTxt(t.start);$("eEA").value=t.end?.addr||"";$("eEC").value=coordTxt(t.end);
-  $("eEA").disabled=$("eEC").disabled=!t.end;$("eSure").hidden=true;$("dlg").hidden=false};
+  $("eEA").disabled=$("eEC").disabled=!t.end;$("eSure").hidden=true;$("dlg").hidden=false}
 $("eCancel").onclick=()=>{$("dlg").hidden=true;editing=null};
 function applyEdit(p,addr,coords){p={...(p||{})};const c=parseCoords(coords);
   if(coords.trim()&&!c)throw new Error("Coordinates should look like -25.7705, 29.4648");
@@ -418,6 +471,82 @@ $("eSave").onclick=async()=>{if(!editing)return;try{const u={start:applyEdit(edi
   await col.doc(editing.id).update(u);$("dlg").hidden=true;editing=null;say("Trip updated.")}catch(e){say(e.message||String(e),true)}};
 $("eDel").onclick=async()=>{if(!editing)return;if($("eSure").hidden){$("eSure").hidden=false;return}
   try{await col.doc(editing.id).delete();$("dlg").hidden=true;editing=null;say("Trip deleted.")}catch(e){say("Couldn't delete: "+(e.message||e.code),true)}};
+
+// ---- dashboard ----
+let dashAt=0;const trackTimerBusy=()=>{const r=Date.now()-dashAt<30000&&!!open();if(!r)dashAt=Date.now();return r};
+const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+let view="log",dPeriod="12m",leafletP=null,map=null,mapLayer=null;
+function setView(v){view=v;$("logView").hidden=v!=="log";$("dashView").hidden=v!=="dash";$("tabLog").setAttribute("aria-selected",String(v==="log"));$("tabDash").setAttribute("aria-selected",String(v==="dash"));
+  try{history.replaceState(null,"",v==="dash"?"#dashboard":location.pathname)}catch(_){}if(v==="dash")renderDash()}
+$("tabLog").onclick=()=>setView("log");$("tabDash").onclick=()=>setView("dash");
+window.addEventListener("hashchange",()=>setView(location.hash==="#dashboard"?"dash":"log"));
+$("dPeriod").onchange=e=>{dPeriod=e.target.value;renderDash()};
+const fmtKm=k=>k>=100?Math.round(k).toLocaleString("en-ZA"):k.toFixed(1);
+const mkey=d=>ymd(d).slice(0,7);
+function periodTrips(){const now=new Date();if(dPeriod==="all")return trips.filter(t=>t.end);
+  if(dPeriod==="12m"){const from=new Date(now.getFullYear(),now.getMonth()-11,1);return trips.filter(t=>t.end&&new Date(t.start.at)>=from)}
+  return trips.filter(t=>t.end&&mkey(new Date(t.start.at))===dPeriod)}
+const tip=$("tip");
+function bindTips(box){box.onmousemove=box.onclick=e=>{const c=e.target.closest(".c");if(!c){tip.hidden=true;return}tip.textContent=c.dataset.tip;tip.hidden=false;
+  const x=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8),y=e.clientY-tip.offsetHeight-12;tip.style.left=x+"px";tip.style.top=(y<8?e.clientY+16:y)+"px"};box.onmouseleave=()=>{tip.hidden=true}}
+["dMonths","dDays","dHours"].forEach(id=>bindTips($(id)));
+function stacked(box,xbox,cols,labels){const max=Math.max(1,...cols.map(c=>c.parts.reduce((a,p)=>a+p.v,0)));
+  box.innerHTML=cols.map((c,i)=>{const tot=c.parts.reduce((a,p)=>a+p.v,0);
+    return '<div class="c" tabindex="0" data-tip="'+esc(c.tip)+'">'+c.parts.filter(p=>p.v>0).map(p=>'<span style="height:'+(p.v/max*100).toFixed(2)+'%;background:'+p.col+'"></span>').join("")
+      +(c.label&&tot>0?'<span class="v" style="bottom:calc('+(tot/max*100).toFixed(2)+'% + 3px);background:none">'+esc(c.label)+'</span>':'')+'</div>'}).join("");
+  xbox.innerHTML=labels.map(l=>'<span>'+esc(l)+'</span>').join("")}
+function renderDash(){if(view!=="dash")return;
+  // period options
+  const ms=[...new Set(trips.map(t=>mkey(new Date(t.start.at))))].sort().reverse();
+  $("dPeriod").innerHTML='<option value="12m">Last 12 months</option>'+ms.map(m=>'<option value="'+m+'">'+MONTHS[+m.slice(5)-1]+" "+m.slice(0,4)+'</option>').join("")+'<option value="all">All trips</option>';
+  if(![...$("dPeriod").options].some(o=>o.value===dPeriod))dPeriod="12m";$("dPeriod").value=dPeriod;
+  const list=periodTrips();let biz=0,pri=0,non=0,mins=0;
+  list.forEach(t=>{const k=tripKm(t)||0;if(t.kind==="Business")biz+=k;else if(t.kind==="Private")pri+=k;else non+=k;mins+=(new Date(t.end.at)-new Date(t.start.at))/60000});
+  const tot=biz+pri+non;
+  $("dBizKm").textContent=fmtKm(biz)+" km";
+  $("dBizShare").textContent=tot?Math.round(biz/tot*100)+"% of "+fmtKm(tot)+" km driven"+(dPeriod==="12m"?" in the last 12 months":""):"No finished trips in this period yet.";
+  $("dSplit").innerHTML=tot?[[biz,"var(--blue)"],[pri,"var(--priv)"],[non,"var(--line)"]].filter(x=>x[0]>0).map(x=>'<span style="flex:'+x[0]+';background:'+x[1]+'"></span>').join(""):"";
+  const n=list.length;
+  $("dTiles").innerHTML=[["Private km",fmtKm(pri)],["Trips",n],["Time driving",dur(mins)],["Average trip",n?fmtKm(tot/n)+" km":"–"],["Business trips",list.filter(t=>t.kind==="Business").length],["Not chosen",list.filter(t=>!t.kind).length]]
+    .map(x=>'<div class="tile"><span class="lbl">'+x[0]+'</span><b>'+esc(x[1])+'</b></div>').join("");
+  // months: last 12 months always for context, or months in "all"
+  const now=new Date();let keys=[];if(dPeriod==="all"&&ms.length){const a=ms[ms.length-1];let d=new Date(+a.slice(0,4),+a.slice(5)-1,1);while(mkey(d)<=mkey(now)){keys.push(mkey(d));d=new Date(d.getFullYear(),d.getMonth()+1,1)}keys=keys.slice(-24)}
+  else for(let i=11;i>=0;i--)keys.push(mkey(new Date(now.getFullYear(),now.getMonth()-i,1)));
+  const by={};keys.forEach(k=>by[k]={b:0,p:0,n:0});trips.filter(t=>t.end).forEach(t=>{const k=mkey(new Date(t.start.at));if(!by[k])return;const v=tripKm(t)||0;by[k][t.kind==="Business"?"b":t.kind==="Private"?"p":"n"]+=v});
+  stacked($("dMonths"),$("dMonthsX"),keys.map(k=>{const v=by[k],sel=k===dPeriod;return{tip:MONTHS[+k.slice(5)-1]+" "+k.slice(0,4)+": business "+fmtKm(v.b)+" km, private "+fmtKm(v.p)+" km"+(v.n?", not chosen "+fmtKm(v.n)+" km":""),
+    label:(v.b+v.p+v.n)>0&&(sel||keys.length<=12)?fmtKm(v.b+v.p+v.n):"",parts:[{v:v.b,col:"var(--blue)"},{v:v.p,col:"var(--priv)"},{v:v.n,col:"var(--muted)"}]}}),
+    keys.map(k=>innerWidth<520?MONTHS[+k.slice(5)-1][0]:MONTHS[+k.slice(5)-1].slice(0,3)));
+  // days and hours (trip counts)
+  const dc=DAYS.map(()=>0),hc=Array(24).fill(0);list.forEach(t=>{const d=new Date(t.start.at);dc[(d.getDay()+6)%7]++;hc[d.getHours()]++});
+  stacked($("dDays"),$("dDaysX"),dc.map((v,i)=>({tip:DAYS[i]+": "+v+" trip"+(v===1?"":"s"),label:v?String(v):"",parts:[{v,col:"var(--blue)"}]})),DAYS);
+  const h0=Math.min(5,...hc.map((v,i)=>v?i:99)),h1=Math.max(19,...hc.map((v,i)=>v?i:-1));const hrs=[];for(let h=h0;h<=h1;h++)hrs.push(h);
+  stacked($("dHours"),$("dHoursX"),hrs.map(h=>({tip:pad(h)+":00 to "+pad(h)+":59: "+hc[h]+" trip"+(hc[h]===1?"":"s"),label:"",parts:[{v:hc[h],col:"var(--blue)"}]})),hrs.map(h=>h%3===0?pad(h):""));
+  // places
+  const sorted=trips.filter(t=>t.end).sort((a,b)=>a.start.at<b.start.at?-1:1);const st={};
+  list.forEach(t=>{const pl=matchPlace(t.end);if(!pl)return;const r=st[pl.id]||(st[pl.id]={pl,v:0,m:0,bk:0,last:""});r.v++;if(t.kind==="Business")r.bk+=tripKm(t)||0;if(t.end.at>r.last)r.last=t.end.at;
+    const i=sorted.indexOf(t),nx=sorted[i+1];if(nx&&matchPlace(nx.start)===pl&&ymd(new Date(nx.start.at))===ymd(new Date(t.end.at)))r.m+=(new Date(nx.start.at)-new Date(t.end.at))/60000});
+  const pr=Object.values(st).sort((a,b)=>b.v-a.v||b.m-a.m).slice(0,10);
+  $("dPlaces").innerHTML=pr.map(r=>'<tr><td class="pname">'+esc(r.pl.name)+'</td><td>'+esc(r.pl.type)+'</td><td class="n">'+r.v+'</td><td class="n">'+(r.m?dur(r.m):"–")+'</td><td class="n">'+fmtKm(r.bk)+'</td><td>'+esc(ymd(new Date(r.last)))+'</td></tr>').join("");
+  $("dPlacesEmpty").hidden=pr.length>0;
+  // attention
+  const at=list.filter(t=>!t.kind||(t.kind==="Business"&&!t.reason)).sort((a,b)=>a.start.at<b.start.at?1:-1);
+  $("dAttn").innerHTML=at.slice(0,20).map(t=>{const d=new Date(t.start.at),pl=matchPlace(t.end);return '<li>'+esc(ymd(d)+" "+hm(d))+(pl?" to "+esc(pl.name):t.end.addr?" to "+esc(t.end.addr):"")+': '+(!t.kind?"no Business or Private":"no business reason")+' <button class="link" type="button" data-fix="'+esc(t.id)+'">Fix</button></li>'}).join("")+(at.length>20?'<li>and '+(at.length-20)+' more</li>':'');
+  $("dAttnOk").hidden=at.length>0;
+  drawMap(list)}
+$("dAttn").onclick=e=>{const id=e.target.dataset&&e.target.dataset.fix;if(id)openEdit(id)};
+function loadLeaflet(){if(leafletP)return leafletP;leafletP=new Promise((res,rej)=>{const l=document.createElement("link");l.rel="stylesheet";l.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(l);
+  const s=document.createElement("script");s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";s.onload=()=>res(window.L);s.onerror=()=>{leafletP=null;rej()};document.head.appendChild(s)});return leafletP}
+async function drawMap(list){const note=$("mapNote");let L;try{L=await loadLeaflet()}catch(_){note.textContent="The map needs an internet connection.";return}
+  if(view!=="dash")return;
+  if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);mapLayer=L.layerGroup().addTo(map)}
+  mapLayer.clearLayers();const css=getComputedStyle(document.documentElement);const cB=css.getPropertyValue("--blue").trim(),cP=css.getPropertyValue("--priv").trim(),cG=css.getPropertyValue("--green-dk").trim();
+  const bounds=[];let drawn=0;
+  list.forEach(t=>{const pts=[];if(hasLoc(t.start))pts.push([t.start.lat,t.start.lng]);(t.track||[]).forEach(p=>{if((p[3]||0)<=100)pts.push([p[0],p[1]])});if(hasLoc(t.end))pts.push([t.end.lat,t.end.lng]);
+    if(pts.length<2)return;drawn++;pts.forEach(p=>bounds.push(p));const d=new Date(t.start.at);
+    L.polyline(pts,{color:t.kind==="Business"?cB:t.kind==="Private"?cP:"#8A97A0",weight:3,opacity:.85,dashArray:(t.track||[]).length?null:"6 6"}).bindTooltip(ymd(d)+" "+hm(d)+" · "+(t.kind||"Not chosen")+" · "+fmtKm(tripKm(t)||0)+" km").addTo(mapLayer)});
+  places.forEach(pl=>{L.circleMarker([pl.lat,pl.lng],{radius:7,color:"#fff",weight:2,fillColor:cG,fillOpacity:1}).bindTooltip(pl.name).addTo(mapLayer);});
+  note.textContent=drawn?drawn+" route"+(drawn===1?"":"s")+" shown. Dashed lines are trips without GPS points (straight line).":"No routes with GPS in this period yet.";
+  setTimeout(()=>{map.invalidateSize();if(bounds.length)map.fitBounds(bounds,{padding:[20,20],maxZoom:15});else if(places.length)map.setView([places[0].lat,places[0].lng],12);else map.setView([-25.77,29.46],11)},50)}
 
 function csv(){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
   const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Start place","End place","End place type","Business or private","Reason for stop","Duration (h:mm)","Km","Km from","GPS points"].map(q).join(",")];
@@ -443,6 +572,7 @@ $("dlPts").onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';cons
 $("dl").onclick=()=>{const b=new Blob(["\ufeff"+csv()],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="Stuart_drive_log_"+month+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
 if(!navigator.geolocation)say("This browser has no GPS access.",true);
 refresh();
+if(location.hash==="#dashboard")setView("dash");
 // Phone automation: open ?car=start when the phone connects to the car, ?car=end when it disconnects
 {const p=new URLSearchParams(location.search).get("car");
  if(p){try{history.replaceState(null,"",location.pathname)}catch(_){}
