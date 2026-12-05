@@ -71,6 +71,11 @@ td.tm{white-space:nowrap;font-weight:bold}
 a{color:var(--blue)}
 .msg{font-size:13px;padding:8px 12px;border-radius:6px;background:var(--blue-tint);color:var(--blue-dk)}
 .msg.err{background:#F8DEDA;color:#8E2A20}
+.kind{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kind button{font:inherit;font-weight:bold;min-height:48px;border-radius:8px;border:2px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.kind button[aria-pressed="true"]{border-color:var(--blue);background:var(--blue-tint);color:var(--blue-dk)}
+.why{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.pill.priv{background:#EDE3F3;color:#5B2C6F}
 .fix{border:2px dashed var(--warn);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:50}
 .dlg[hidden]{display:none}
@@ -100,6 +105,15 @@ footer{color:var(--muted);font-size:12px;text-align:center}
       <button class="big go" type="button" id="startBtn">Start driving</button>
       <button class="big stop" type="button" id="endBtn" disabled>End driving</button>
     </div>
+    <div class="why" id="why" hidden>
+      <span class="lbl">This trip is</span>
+      <div class="kind" id="kind"><button type="button" data-k="Business" aria-pressed="true">Business</button><button type="button" data-k="Private" aria-pressed="false">Private</button></div>
+      <div id="reasonBox" style="display:flex;flex-direction:column;gap:8px">
+      <label class="sub" for="reason">Business reason for this stop</label>
+      <input id="reason" autocomplete="off" placeholder="e.g. Install at client, collect stock">
+      <span class="sub">Saved when you tap End driving. You can change it later with Edit.</span>
+      </div>
+    </div>
     <div class="running" id="live" hidden>
       <span class="lbl">Driving for</span>
       <span class="clock" id="liveClock">0:00</span>
@@ -128,9 +142,10 @@ footer{color:var(--muted);font-size:12px;text-align:center}
       <div class="tile"><span class="lbl">Trips</span><b id="tTrips">0</b></div>
       <div class="tile g"><span class="lbl">Time driving</span><b id="tTime">0:00</b></div>
       <div class="tile"><span class="lbl">Straight-line distance</span><b id="tKm">0 km</b></div>
+      <div class="tile"><span class="lbl">Business km</span><b id="tBiz">0 km</b></div>
     </div>
     <div class="tbl"><table class="stack">
-      <thead><tr><th>Date</th><th>Start</th><th>Start location</th><th>End</th><th>End location</th><th class="n">Time</th><th class="n">Km</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>Start</th><th>Start location</th><th>End</th><th>End location</th><th>Trip</th><th class="n">Time</th><th class="n">Km</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <p class="sub" id="empty" style="margin:10px 0 0">No trips this month yet.</p>
@@ -146,6 +161,9 @@ footer{color:var(--muted);font-size:12px;text-align:center}
 
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="dlgT">
   <h2 id="dlgT" style="margin:0">Edit trip</h2>
+  <span class="lbl">This trip is</span>
+  <div class="kind" id="eKind"><button type="button" data-k="Business" aria-pressed="true">Business</button><button type="button" data-k="Private" aria-pressed="false">Private</button></div>
+  <div id="eWhyBox" style="display:flex;flex-direction:column;gap:8px"><label class="sub" for="eWhy">Business reason for the stop</label><input id="eWhy"></div>
   <label class="sub" for="eSA">Start address</label><input id="eSA">
   <label class="sub" for="eSC">Start coordinates</label><input id="eSC">
   <label class="sub" for="eEA">End address</label><input id="eEA">
@@ -154,6 +172,7 @@ footer{color:var(--muted);font-size:12px;text-align:center}
   <p class="sub" id="eSure" hidden style="margin:0">Tap Delete trip again to delete it for good.</p>
 </div></div>
 
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -166,6 +185,12 @@ const num=v=>typeof v==="number"&&isFinite(v);
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 let col=null,trips=[],month=ymd(new Date()).slice(0,7),fixFor=null,editing=null,busy=false;
 
+function setKind(box,k){box.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));
+  const r=box.id==="kind"?$("reasonBox"):$("eWhyBox");if(r)r.hidden=k!=="Business"}
+const getKind=box=>box.querySelector('[aria-pressed="true"]')?.dataset.k||"Business";
+$("kind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;setKind($("kind"),k);const t=open();if(t&&col)col.doc(t.id).update({kind:k}).catch(()=>{})};
+$("eKind").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)setKind($("eKind"),k)};
+$("reason").onchange=()=>{const t=open();if(t&&col)col.doc(t.id).update({reason:$("reason").value.trim()}).catch(()=>{})};
 function say(t,err){const s=$("status");s.textContent=t;s.className="msg"+(err?" err":"");s.hidden=!t}
 const hasLoc=p=>p&&num(p.lat)&&num(p.lng);
 const coordTxt=p=>hasLoc(p)?p.lat.toFixed(5)+", "+p.lng.toFixed(5):"";
@@ -208,11 +233,12 @@ async function tap(kind){
   const at=new Date().toISOString();
   try{
     let ref,which;
-    if(kind==="start"){const r=await col.add({start:{at},end:null,createdAt:at});ref=r.id;which="start"}
-    else{const t=open();if(!t){busy=false;render();return}ref=t.id;which="end";await col.doc(ref).update({end:{at}})}
+    if(kind==="start"){setKind($("kind"),"Business");$("reason").value="";const r=await col.add({start:{at},end:null,kind:"Business",reason:"",createdAt:at});ref=r.id;which="start"}
+    else{const t=open();if(!t){busy=false;render();return}ref=t.id;which="end";{const k=getKind($("kind"));await col.doc(ref).update({end:{at},kind:k,reason:k==="Business"?$("reason").value.trim():""})}}
     const p=await stamp();p.at=at;
     await col.doc(ref).update({[which]:p});
     if(!hasLoc(p)){fixFor={id:ref,which};showFix(p.locNote)}
+    if(kind==="end"){const t=trips.find(x=>x.id===ref);if(t&&t.kind!=="Private"&&!t.reason){say("Drive ended at "+hm(new Date(at))+". Add the business reason with Edit.",true);busy=false;render();return}}
     say(kind==="start"?"Drive started at "+hm(new Date(at))+(hasLoc(p)?".":". Location missing, see below."):"Drive ended at "+hm(new Date(at))+(hasLoc(p)?".":". Location missing, see below."),!hasLoc(p));
   }catch(e){say("Couldn't save: "+(e.message||e.code||e),true)}
   busy=false;render()}
@@ -240,7 +266,8 @@ function render(){
   $("startBtn").disabled=busy||!col||!!o;$("endBtn").disabled=busy||!col||!o;
   $("clockTitle").textContent=o?"Driving":"Ready to drive";
   $("clockHint").textContent=o?"Tap End driving when you arrive.":"Tap Start driving when you leave. The date, time, latitude, longitude and street address are saved for you.";
-  $("live").hidden=!o;clearInterval(tick);
+  $("live").hidden=!o;clearInterval(tick);$("why").hidden=!o;
+  if(o&&document.activeElement!==$("reason")){setKind($("kind"),o.kind||"Business");$("reason").value=o.reason||""}
   if(o){const upd=()=>{$("liveClock").textContent=dur((Date.now()-new Date(o.start.at))/60000)};upd();tick=setInterval(upd,15000);
     const s=o.start;$("livePlace").innerHTML='<span class="lbl">Started</span><b>'+esc(ymd(new Date(s.at))+" "+hm(new Date(s.at)))+'</b>'
       +'<span class="lbl">From</span><span>'+(s.addr?esc(s.addr):hasLoc(s)?"":"No GPS yet")+(hasLoc(s)?'<br><b>'+esc(coordTxt(s))+'</b> · <a href="'+mapUrl(s)+'">Map</a>':"")+'</span>'}
@@ -248,13 +275,14 @@ function render(){
   const ms=new Set(trips.map(t=>ymd(new Date(t.start.at)).slice(0,7)));ms.add(ymd(new Date()).slice(0,7));ms.add(month);
   const list=[...ms].sort().reverse();
   $("month").innerHTML=list.map(m=>'<option value="'+m+'"'+(m===month?" selected":"")+'>'+MONTHS[+m.slice(5)-1]+" "+m.slice(0,4)+'</option>').join("");
-  const rows=monthTrips();let tm=0,tk=0;
-  $("rows").innerHTML=rows.map(t=>{const d=new Date(t.start.at),e=t.end&&new Date(t.end.at),m=mins(t),k=km(t.start,t.end);if(m)tm+=m;if(k)tk+=k;
+  const rows=monthTrips();let tm=0,tk=0,tb=0;
+  $("rows").innerHTML=rows.map(t=>{const d=new Date(t.start.at),e=t.end&&new Date(t.end.at),m=mins(t),k=km(t.start,t.end);if(m)tm+=m;if(k){tk+=k;if((t.kind||"Business")==="Business")tb+=k}
     return '<tr><td class="tm">'+esc(ymd(d))+'</td><td class="tm">'+hm(d)+'</td><td class="loc">'+placeHtml(t.start)+'</td>'
      +'<td class="tm">'+(e?hm(e)+(ymd(e)!==ymd(d)?" <small>("+esc(ymd(e))+")</small>":""):'<span class="pill open">Driving</span>')+'</td><td class="loc">'+placeHtml(t.end)+'</td>'
+     +'<td class="loc"><span class="pill'+(t.kind==="Private"?" priv":"")+'">'+esc(t.kind||"Business")+'</span>'+(t.kind==="Private"?'':t.reason?'<br>'+esc(t.reason):(t.end?'<br><small>No reason yet: tap Edit</small>':''))+'</td>'
      +'<td class="n">'+(m!=null?dur(m):"")+'</td><td class="n">'+(k!=null?k.toFixed(1):"")+'</td><td><button class="link" type="button" data-ed="'+esc(t.id)+'">Edit</button></td></tr>'}).join("");
   $("empty").hidden=rows.length>0;
-  $("tTrips").textContent=rows.length;$("tTime").textContent=dur(tm);$("tKm").textContent=tk.toFixed(0)+" km"}
+  $("tTrips").textContent=rows.length;$("tTime").textContent=dur(tm);$("tKm").textContent=tk.toFixed(0)+" km";$("tBiz").textContent=tb.toFixed(0)+" km"}
 const monthTrips=()=>trips.filter(t=>ymd(new Date(t.start.at)).slice(0,7)===month).sort((a,b)=>a.start.at<b.start.at?1:-1);
 
 $("month").onchange=e=>{month=e.target.value;render()};
@@ -262,7 +290,7 @@ $("startBtn").onclick=()=>tap("start");
 $("endBtn").onclick=()=>tap("end");
 
 $("rows").onclick=e=>{const id=e.target.dataset&&e.target.dataset.ed;if(!id)return;const t=trips.find(x=>x.id===id);if(!t)return;editing=t;
-  $("eSA").value=t.start.addr||"";$("eSC").value=coordTxt(t.start);$("eEA").value=t.end?.addr||"";$("eEC").value=coordTxt(t.end);
+  setKind($("eKind"),t.kind||"Business");$("eWhy").value=t.reason||"";$("eSA").value=t.start.addr||"";$("eSC").value=coordTxt(t.start);$("eEA").value=t.end?.addr||"";$("eEC").value=coordTxt(t.end);
   $("eEA").disabled=$("eEC").disabled=!t.end;$("eSure").hidden=true;$("dlg").hidden=false};
 $("eCancel").onclick=()=>{$("dlg").hidden=true;editing=null};
 function applyEdit(p,addr,coords){p={...(p||{})};const c=parseCoords(coords);
@@ -271,15 +299,15 @@ function applyEdit(p,addr,coords){p={...(p||{})};const c=parseCoords(coords);
   if(!coords.trim()){delete p.lat;delete p.lng;delete p.acc}
   if(addr.trim()){p.addr=addr.trim();delete p.addrNote}else delete p.addr;return p}
 $("eSave").onclick=async()=>{if(!editing)return;try{const u={start:applyEdit(editing.start,$("eSA").value,$("eSC").value)};
-  if(editing.end)u.end=applyEdit(editing.end,$("eEA").value,$("eEC").value);u.edited=true;
+  if(editing.end)u.end=applyEdit(editing.end,$("eEA").value,$("eEC").value);u.kind=getKind($("eKind"));u.reason=u.kind==="Business"?$("eWhy").value.trim():"";u.edited=true;
   await col.doc(editing.id).update(u);$("dlg").hidden=true;editing=null;say("Trip updated.")}catch(e){say(e.message||String(e),true)}};
 $("eDel").onclick=async()=>{if(!editing)return;if($("eSure").hidden){$("eSure").hidden=false;return}
   try{await col.doc(editing.id).delete();$("dlg").hidden=true;editing=null;say("Trip deleted.")}catch(e){say("Couldn't delete: "+(e.message||e.code),true)}};
 
 function csv(){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
-  const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Duration (h:mm)","Straight-line km"].map(q).join(",")];
+  const lines=[["Date","Start time","Start latitude","Start longitude","Start address","End date","End time","End latitude","End longitude","End address","Business or private","Reason for stop","Duration (h:mm)","Straight-line km"].map(q).join(",")];
   monthTrips().slice().reverse().forEach(t=>{const d=new Date(t.start.at),e=t.end&&new Date(t.end.at),m=mins(t),k=km(t.start,t.end),s=t.start,n=t.end||{};
-    lines.push([ymd(d),hm(d),hasLoc(s)?s.lat.toFixed(6):"",hasLoc(s)?s.lng.toFixed(6):"",s.addr||"",e?ymd(e):"",e?hm(e):"",hasLoc(n)?n.lat.toFixed(6):"",hasLoc(n)?n.lng.toFixed(6):"",n.addr||"",m!=null?dur(m):"",k!=null?k.toFixed(1):""].map(q).join(","))});
+    lines.push([ymd(d),hm(d),hasLoc(s)?s.lat.toFixed(6):"",hasLoc(s)?s.lng.toFixed(6):"",s.addr||"",e?ymd(e):"",e?hm(e):"",hasLoc(n)?n.lat.toFixed(6):"",hasLoc(n)?n.lng.toFixed(6):"",n.addr||"",t.kind||"Business",t.kind==="Private"?"":(t.reason||""),m!=null?dur(m):"",k!=null?k.toFixed(1):""].map(q).join(","))});
   return lines.join("\r\n")}
 $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(csv());say("CSV copied. Paste it into Excel or an email.")}catch(_){say("Copy was blocked here. Use Download CSV instead.",true)}};
 
