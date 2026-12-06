@@ -37,13 +37,16 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk ../../DriveLog.apk
+          cp app/build/outputs/apk/release/app-release.apk ../../Kilometa.apk
+          cp ../../Kilometa.apk ../../DriveLog.apk
       - name: Publish download
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-v${{ github.run_number }}
-          name: Drive Log app ${{ github.run_number }}
+          name: Kilometa ${{ github.run_number }}
           body: |
-            Android app for the drive log. On your phone, download DriveLog.apk below and open it to install or update.
-          files: DriveLog.apk
+            Kilometa, Stuart's drive log for Android. On your phone, download Kilometa.apk below and open it to install or update. (DriveLog.apk is the same app, kept so old links still work.)
+          files: |
+            Kilometa.apk
+            DriveLog.apk
           make_latest: true

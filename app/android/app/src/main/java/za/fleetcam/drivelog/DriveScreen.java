@@ -85,7 +85,7 @@ public class DriveScreen extends Screen implements DefaultLifecycleObserver {
             strip.addAction(new Action.Builder().setTitle("Places").setOnClickListener(this::openPlaces).build());
         }
         return new PaneTemplate.Builder(pane.build())
-                .setTitle("Drive Log")
+                .setTitle("Kilometa")
                 .setHeaderAction(Action.APP_ICON)
                 .setActionStrip(strip.build())
                 .build();

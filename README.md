@@ -1,4 +1,6 @@
-# FleetCam drive log
+# Kilometa
+
+Stuart's drive log (FleetCam Middleburg).
 
 Start driving / End driving log with GPS and street address. Trips are saved on the phone; download the CSV each month.
 
@@ -10,4 +12,4 @@ The same page also builds as an Android app (folder `app/`, Capacitor). The app 
 
 Every push to `main` that changes `index.html` or `app/` builds a new APK with GitHub Actions and publishes it as a release.
 
-Download the latest app: https://github.com/Stunich1981/Stu/releases/latest/download/DriveLog.apk
+Download the latest app: https://github.com/Stunich1981/Stu/releases/latest/download/Kilometa.apk

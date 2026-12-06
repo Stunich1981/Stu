@@ -1,6 +1,6 @@
 {
   "appId": "za.fleetcam.drivelog",
-  "appName": "Drive Log",
+  "appName": "Kilometa",
   "webDir": "www",
   "android": { "allowMixedContent": false }
 }

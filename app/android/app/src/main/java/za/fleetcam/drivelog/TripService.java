@@ -126,7 +126,7 @@ public class TripService extends Service implements LocationListener {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(NOTE_ID, n);
         } catch (Exception e) {
-            alert(this, "Drive Log can't record in the background", "Tap to open the app and keep recording.");
+            alert(this, "Kilometa can't record in the background", "Tap to open the app and keep recording.");
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -141,7 +141,7 @@ public class TripService extends Service implements LocationListener {
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10_000, 0, this, Looper.getMainLooper());
         } catch (SecurityException e) {
-            alert(this, "Location permission is off", "Open Drive Log and allow location all the time.");
+            alert(this, "Location permission is off", "Open Kilometa and allow location all the time.");
         } catch (Exception ignored) {}
     }
 

@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Kilometa: green gauge arc around a bold white K -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- road -->
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.35"
-        android:pathData="M44,84 L50,56 L58,56 L64,84 Z"/>
-    <!-- map pin -->
+    <path android:strokeColor="#8FC74B" android:strokeWidth="6" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M31.5,70 A26,26 0 1,1 76.5,70"/>
     <path android:fillColor="#FFFFFF"
-        android:pathData="M54,24 C44.6,24 37,31.6 37,41 C37,53.5 54,70 54,70 C54,70 71,53.5 71,41 C71,31.6 63.4,24 54,24 Z"/>
-    <path android:fillColor="#8FC74B"
-        android:pathData="M47,41 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z"/>
+        android:pathData="M45,45h6.5v24H45z M51,57.5 L61.5,45 L69.5,45 L56.5,60z M55,56.5 L69.5,69 L61.5,69 L51,60z"/>
 </vector>
