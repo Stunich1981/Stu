@@ -28,7 +28,9 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
@@ -191,6 +193,68 @@ public class DriveLogPlugin extends Plugin {
         if (pl != null) CarState.places = pl.toString();
         CarState.changed();
         call.resolve();
+    }
+
+    // ---- Watch data from Health Connect ----
+    private JSObject hcState() {
+        JSObject o = new JSObject();
+        boolean av = false, upd = false;
+        try { av = HealthBridge.available(getContext()); upd = HealthBridge.needsUpdate(getContext()); } catch (Exception ignored) {}
+        o.put("available", av);
+        o.put("needsUpdate", upd);
+        o.put("granted", av && HealthBridge.granted(getContext()));
+        return o;
+    }
+
+    @PluginMethod
+    public void hcStatus(PluginCall call) { call.resolve(hcState()); }
+
+    @PluginMethod
+    public void hcConnect(PluginCall call) {
+        try {
+            if (!HealthBridge.available(getContext())) {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding"));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                call.resolve(hcState());
+                return;
+            }
+            startActivityForResult(call, HealthBridge.permissionIntent(getContext()), "hcDone");
+        } catch (Exception e) {
+            call.reject("Couldn't open Health Connect: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void hcDone(PluginCall call, ActivityResult result) { call.resolve(hcState()); }
+
+    @PluginMethod
+    public void hcSettings(PluginCall call) {
+        try {
+            Intent i = new Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent i = new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS");
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (Exception ignored) {}
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void hcRead(PluginCall call) {
+        try {
+            JSArray d = call.getArray("days", new JSArray());
+            long[] days = new long[d.length()];
+            for (int i = 0; i < days.length; i++) days[i] = d.getLong(i);
+            long sf = call.getLong("sleepFrom", 0L), st = call.getLong("sleepTo", 0L), hf = call.getLong("hrFrom", 0L), ht = call.getLong("hrTo", 0L);
+            call.resolve(new JSObject(HealthBridge.read(getContext(), days, sf, st, hf, ht)));
+        } catch (Exception e) {
+            call.reject("Couldn't read Health Connect: " + e.getMessage());
+        }
     }
 
     // ---- My day ----
