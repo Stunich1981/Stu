@@ -321,9 +321,11 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     <div id="dayOnBox" hidden style="display:flex;flex-direction:column;gap:20px">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:22px" id="dayTitle">Today</h2>
         <div class="row"><button class="btn" type="button" id="dayPrev" aria-label="Previous day">‹</button><input type="date" id="dayDate" style="width:auto"><button class="btn" type="button" id="dayNext" aria-label="Next day">›</button></div></div>
+      <section class="card" id="watchCard"><h2 style="margin:0 0 4px">Watch</h2><p class="sub" id="watchTxt" style="margin:0 0 10px"></p><div class="row" id="watchBtns"></div></section>
       <section class="card"><div class="tiles" id="dayTiles"></div>
         <div class="dayband" id="dayBand" aria-label="The day from midnight to midnight"></div><div class="xl" id="dayBandX"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
         <div class="legend" id="dayLegend" style="margin-top:8px"></div></section>
+      <section class="card" id="hrCard" hidden><h2>Heart rate</h2><div id="hrChart"></div><p class="sub" id="hrNote" style="margin:6px 0 0"></p></section>
       <section class="card"><h2>Timeline</h2><ul class="feed" id="dayList"></ul><p class="sub" id="dayEmpty" style="margin:0">Nothing recorded for this day yet. The sensors report when you start or stop moving, so give it a few hours.</p></section>
       <div class="dgrid">
         <section class="card"><h2>Sleep, last 14 days</h2><div class="cols" id="daySleepW"></div><div class="xl" id="daySleepWX"></div></section>
@@ -1012,31 +1014,59 @@ function daySegments(d0){const a=d0.getTime()/1000,b=a+86400,now=Date.now()/1000
   const list=(prev?[{...prev,ts:a}]:[]).concat(inDay);
   for(let i=0;i<list.length;i++){const s=list[i].ts,e=i+1<list.length?list[i+1].ts:end;if(e>s)seg.push({s,e,k:list[i].a,lat:list[i].lat,lng:list[i].lng})}
   const over=(k,s,e,extra)=>{s=Math.max(s,a);e=Math.min(e,end);if(e<=s)return;const out=[];for(const g of seg){if(g.e<=s||g.s>=e){out.push(g);continue}if(g.s<s)out.push({...g,e:s});if(g.e>e)out.push({...g,s:e})}out.push({s,e,k,...extra});out.sort((p,q)=>p.s-q.s);seg.length=0;seg.push(...out)};
-  dayEv.filter(x=>x.t==="sleep").forEach(x=>over("sleep",x.s,x.e,{}));
+  (hcSleep()||dayEv.filter(x=>x.t==="sleep")).forEach(x=>over("sleep",x.s,x.e,{}));
   trips.forEach(t=>{const s=new Date(t.start.at).getTime()/1000,e=t.end?new Date(t.end.at).getTime()/1000:now;if(e>a&&s<b)over("drive",s,e,{trip:t.id})});
   // name still time at saved places
   seg.forEach(g=>{if(g.k==="still"&&num(g.lat)){const pl=matchPlace(g);if(pl){g.k="place";g.pl=pl}}});
   // merge neighbours of the same kind
   const m=[];seg.forEach(g=>{const l=m[m.length-1];if(l&&l.k===g.k&&(l.pl?.id||"")===(g.pl?.id||"")&&Math.abs(l.e-g.s)<61)l.e=g.e;else m.push({...g})});return m}
-function daySteps(d0){const a=d0.getTime()/1000,b=a+86400,snaps=dayEv.filter(x=>x.t==="steps").sort((p,q)=>p.ts-q.ts);let sum=0,last=snaps.filter(x=>x.ts<=a).pop();
+let hc={st:null,data:null,key:"",busy:false};
+const hcDay=d0=>hc.data&&(hc.data.days||[]).find(x=>Math.abs(x.start-d0.getTime())<3600e3);
+const hcSleep=()=>hc.st&&hc.st.granted&&hc.data&&(hc.data.sleep||[]).length?hc.data.sleep:null;
+function daySteps(d0){const w=hcDay(d0);if(w&&w.steps!=null&&w.steps>0)return Math.round(w.steps);return dayStepsPhone(d0)}
+function dayStepsPhone(d0){const a=d0.getTime()/1000,b=a+86400,snaps=dayEv.filter(x=>x.t==="steps").sort((p,q)=>p.ts-q.ts);let sum=0,last=snaps.filter(x=>x.ts<=a).pop();
   for(const x of snaps.filter(x=>x.ts>a&&x.ts<=b)){if(last){const d=x.n-last.n;sum+=d>=0?d:x.n}last=x}return Math.round(sum)}
 function daySleep(d0){const a=d0.getTime()/1000,b=a+86400;// sleep that ended on this day (last night)
+  const ws=hcSleep();if(ws){const x=ws.filter(z=>z.e>a&&z.e<=b);if(x.length)return x.reduce((t,z)=>t+(z.e-z.s)-(z.awake||0),0)}
   return dayEv.filter(x=>x.t==="sleep"&&x.e>a&&x.e<=b).reduce((s,x)=>s+(x.e-x.s),0)}
 function dayTotals(d0){const seg=daySegments(d0),t={sleep:daySleep(d0),steps:daySteps(d0),active:0,still:0,drive:0,work:0};
   seg.forEach(g=>{const d=g.e-g.s;if(["walking","running","cycling"].includes(g.k))t.active+=d;else if(g.k==="drive"||g.k==="vehicle")t.drive+=d;else if(g.k==="still"||g.k==="place")t.still+=d;
     if(g.k==="place"&&g.pl&&!/home/i.test(g.pl.type||""))t.work+=d});return{t,seg}}
 const dStart=v=>{const[y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d)};
-function renderDay(){if(!APP||view!=="day")return;$("dayOff").hidden=dayOn;$("dayOnBox").hidden=!dayOn;if(!dayOn)return;
+async function hcLoad(force){if(!APP||hc.busy)return;hc.busy=true;
+  try{hc.st=await dl("hcStatus");renderWatch();
+    if(hc.st.granted){const d0=dStart(dayDate),key=dayDate+":"+Math.floor(Date.now()/300000);
+      if(force||hc.key!==key){hc.key=key;const days=[];for(let i=13;i>=0;i--){const d=new Date(d0);d.setDate(d.getDate()-i);days.push(d.getTime())}
+        hc.data=await dl("hcRead",{days,sleepFrom:days[0]-86400000,sleepTo:d0.getTime()+86400000,hrFrom:d0.getTime(),hrTo:d0.getTime()+86400000});hc.busy=false;renderDay(true);return}}}catch(_){}
+  hc.busy=false}
+function renderWatch(){const st=hc.st;if(!st)return;let txt,btn;
+  if(!st.available){txt=st.needsUpdate?"Health Connect needs an update before Kilometa can read your watch.":"Kilometa reads your watch through Health Connect, Android's health hub. Install it first.";btn='<button class="btn solid" type="button" data-hc="connect">'+(st.needsUpdate?"Update Health Connect":"Install Health Connect")+'</button>'}
+  else if(!st.granted){txt="Let Kilometa read steps, sleep and heart rate from your watch. In your watch app (Volkano Fit, Volkano Active or Volkano Health), switch on sync to Health Connect or Google Fit first.";btn='<button class="btn solid" type="button" data-hc="connect">Connect watch data</button>'}
+  else{const srcs=[...new Set((hc.data&&hc.data.sleep||[]).map(x=>x.src))].filter(Boolean),w=hcDay(dStart(dayDate)),has=w&&(w.steps||w.hrAvg)||(hc.data&&(hc.data.sleep||[]).length);
+    txt=has?"Connected. Steps, sleep and heart rate below come from your watch"+(srcs.length?" ("+srcs.join(", ")+")":"")+" where it has them, else from the phone.":"Connected, but no watch data yet. Open your watch app, let it sync, and check that it shares with Health Connect.";
+    btn='<button class="btn" type="button" data-hc="refresh">Refresh</button><button class="btn" type="button" data-hc="settings">Health Connect settings</button>'}
+  $("watchTxt").textContent=txt;$("watchBtns").innerHTML=btn}
+$("watchBtns").onclick=async e=>{const w=e.target.dataset&&e.target.dataset.hc;if(!w)return;
+  try{if(w==="connect"){hc.st=await dl("hcConnect");renderWatch();if(hc.st.granted)say("Watch data connected.");hcLoad(true)}else if(w==="settings")await dl("hcSettings");else{say("Reading your watch data…");await hcLoad(true);say("Watch data updated.")}}catch(err){say(err.message||String(err),true)}};
+function hrChart(d0){const pts=(hc.data&&hc.data.hr)||[],a=d0.getTime()/1000;if(!hc.st||!hc.st.granted||pts.length<2){$("hrCard").hidden=true;return}
+  const B={};pts.forEach(p=>{const k=Math.floor((p[0]-a)/300);if(k<0||k>=288)return;(B[k]||(B[k]=[])).push(p[1])});const ks=Object.keys(B).map(Number).sort((x,y)=>x-y);if(ks.length<2){$("hrCard").hidden=true;return}
+  const v=ks.map(k=>B[k].reduce((s,x)=>s+x,0)/B[k].length),lo=Math.min(40,...v),hi=Math.max(120,...v),W=600,H=160,X=k=>(k/288*W).toFixed(1),Y=x=>(H-(x-lo)/(hi-lo)*H).toFixed(1);
+  let d="";ks.forEach((k,i)=>{d+=(i&&k-ks[i-1]<=3?"L":"M")+X(k)+","+Y(v[i])});
+  const grid=[60,80,100,120].filter(g=>g>lo&&g<hi).map(g=>'<line x1="0" x2="'+W+'" y1="'+Y(g)+'" y2="'+Y(g)+'" stroke="var(--line)" stroke-width="1"/><text x="2" y="'+(Y(g)-3)+'" font-size="11" fill="var(--muted)">'+g+'</text>').join("");
+  $("hrChart").innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Heart rate during the day">'+grid+'<path d="'+d+'" fill="none" stroke="#D64545" stroke-width="2" stroke-linejoin="round"/></svg><div class="xl"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
+  const w=hcDay(d0);$("hrNote").textContent=w&&w.hrAvg!=null?"Average "+w.hrAvg+" bpm, lowest "+w.hrMin+", highest "+w.hrMax+". Five-minute averages from your watch.":"";$("hrCard").hidden=false}
+function renderDay(fromHc){if(!APP||view!=="day")return;$("dayOff").hidden=dayOn;$("dayOnBox").hidden=!dayOn;if(!dayOn)return;
+  if(!fromHc)hcLoad(false);else renderWatch();
   const d0=dStart(dayDate),{t,seg}=dayTotals(d0),today=ymd(new Date());$("dayDate").value=dayDate;$("dayNext").disabled=dayDate>=today;
   $("dayTitle").textContent=dayDate===today?"Today":dayDate===ymd(new Date(Date.now()-86400e3))?"Yesterday":d0.toLocaleDateString("en-ZA",{weekday:"long",day:"numeric",month:"long"});
-  $("dayTiles").innerHTML=[["Sleep",t.sleep?dur(t.sleep/60):"–","last night"],["Steps",t.steps?t.steps.toLocaleString("en-ZA"):"–",""],["On foot",dur(t.active/60),"walking, running, cycling"],["Driving",dur(t.drive/60),""],["At work and clients",dur(t.work/60),"saved places, not home"],["Sitting or still",dur(t.still/60),"awake"]]
+  $("dayTiles").innerHTML=[["Sleep",t.sleep?dur(t.sleep/60):"–",hcSleep()?"last night, from your watch":"last night"],["Steps",t.steps?t.steps.toLocaleString("en-ZA"):"–",(w=>w&&w.steps>0?"from your watch":"from the phone")(hcDay(d0))],...((w=>w&&w.hrAvg!=null?[["Heart rate",w.hrAvg+" bpm",w.hrMin+" to "+w.hrMax+" bpm"]]:[])(hcDay(d0))),["On foot",dur(t.active/60),"walking, running, cycling"],["Driving",dur(t.drive/60),""],["At work and clients",dur(t.work/60),"saved places, not home"],["Sitting or still",dur(t.still/60),"awake"]]
     .map(x=>'<div class="tile"><span class="lbl">'+x[0]+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<span class="sub">'+esc(x[2])+'</span>':'')+'</div>').join("");
   const a=d0.getTime()/1000;$("dayBand").innerHTML=seg.map(g=>'<span title="'+esc((ACT[g.k]||ACT.still)[0]+(g.pl?" · "+g.pl.name:""))+'" style="left:'+((g.s-a)/864).toFixed(3)+'%;width:'+((g.e-g.s)/864).toFixed(3)+'%;background:'+(ACT[g.k]||ACT.still)[1]+'"></span>').join("");
   const used=[...new Set(seg.map(g=>g.k))];$("dayLegend").innerHTML=used.map(k=>'<span><i style="background:'+(ACT[k]||ACT.still)[1]+'"></i>'+esc((ACT[k]||ACT.still)[0])+'</span>').join("");
   const hmS=x=>hm(new Date(x*1000));
   $("dayList").innerHTML=seg.filter(g=>g.k==="drive"||g.e-g.s>=(g.k==="vehicle"?300:180)).map(g=>{const tr=g.trip?trips.find(x=>x.id===g.trip):null,lab=g.k==="drive"&&tr?"Drove"+(matchPlace(tr.end)?" to "+matchPlace(tr.end).name:tr.end&&tr.end.addr?" to "+tr.end.addr.split(",")[0]:"")+" · "+fmtKm(tripKm(tr)||0)+" km":g.k==="place"?"At "+g.pl.name:(ACT[g.k]||ACT.still)[0];
     return'<li><span class="ic" style="background:'+(ACT[g.k]||ACT.still)[1]+'"></span><span><b>'+esc(hmS(g.s)+" to "+hmS(g.e))+'</b> · '+esc(lab)+'<br><small>'+esc(dur((g.e-g.s)/60))+'</small></span><span></span></li>'}).join("");
-  $("dayEmpty").hidden=seg.length>0;
+  $("dayEmpty").hidden=seg.length>0;hrChart(d0);
   // 14-day trends
   const days=[];for(let i=13;i>=0;i--){const d=new Date(d0);d.setDate(d.getDate()-i);days.push(d)}const tot=days.map(d=>dayTotals(d).t),lab=days.map(d=>String(d.getDate()));
   stacked($("daySleepW"),$("daySleepWX"),tot.map((x,i)=>({tip:ymd(days[i])+": "+(x.sleep?dur(x.sleep/60)+" sleep":"no sleep recorded"),label:x.sleep?(x.sleep/3600).toFixed(1):"",parts:[{v:x.sleep/3600,col:"#5B4B8A"}]})),lab);
