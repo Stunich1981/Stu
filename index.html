@@ -114,6 +114,7 @@ a{color:var(--blue)}
 .replay{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.replay select{width:auto;max-width:100%}.replay input[type=range]{flex:1;min-width:160px}
 #rpInfo{width:100%}
 .setrow{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.setrow label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.setrow input{width:110px}
+.dayband{position:relative;height:34px;border-radius:8px;overflow:hidden;background:var(--soft);margin-top:14px}.dayband span{position:absolute;top:0;bottom:0}
 #map{height:360px;border-radius:8px;border:1px solid var(--line);background:var(--soft)}
 .attn li{margin:4px 0}
 select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;width:100%;min-height:44px}
@@ -155,7 +156,7 @@ footer{color:var(--muted);font-size:12px;text-align:center}
 .clock.over{color:var(--bad)!important}
 .over{color:var(--bad);font-weight:bold}
 .wrap.wide{max-width:1280px}
-@media print{body{background:#fff;color:#000}.tabs,#status,#logView,#dashView,footer,.noprint,header{display:none!important}#repView{display:block!important}.rep{border:0;box-shadow:none}.rep td,.rep th{font-size:10px;padding:3px 5px}.wrap{max-width:none;padding:0}}
+@media print{body{background:#fff;color:#000}.tabs,#status,#logView,#dashView,#dayView,footer,.noprint,header{display:none!important}#repView{display:block!important}.rep{border:0;box-shadow:none}.rep td,.rep th{font-size:10px;padding:3px 5px}.wrap{max-width:none;padding:0}}
 @media(max-width:600px){
  .stack thead{display:none}.stack tr{display:grid;padding-block:10px}
  .stack td{display:flow-root;border:0;padding:3px 8px;padding-inline-start:7.5em;text-align:start}
@@ -171,7 +172,7 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     <div class="t"><h1 class="kword">Kilo<span>meta</span></h1><span class="sub">Stuart's drive log · FleetCam Middleburg</span></div>
   </header>
 
-  <nav class="tabs" role="tablist"><button type="button" role="tab" id="tabLog" aria-selected="true">Log</button><button type="button" role="tab" id="tabRep" aria-selected="false">Report</button><button type="button" role="tab" id="tabDash" aria-selected="false">Dashboard</button></nav>
+  <nav class="tabs" role="tablist"><button type="button" role="tab" id="tabLog" aria-selected="true">Log</button><button type="button" role="tab" id="tabRep" aria-selected="false">Report</button><button type="button" role="tab" id="tabDash" aria-selected="false">Dashboard</button><button type="button" role="tab" id="tabDay" aria-selected="false" hidden>My day</button></nav>
   <div id="status" class="msg" hidden></div>
   <div id="logView" style="display:flex;flex-direction:column;gap:20px">
 
@@ -309,6 +310,29 @@ footer{color:var(--muted);font-size:12px;text-align:center}
       <p class="sub" id="mapNote" style="margin:8px 0 0"></p>
       <div class="replay"><select id="rpTrip" aria-label="Trip to replay"></select><button class="btn solid" type="button" id="rpPlay">Play</button><select id="rpSpeed" aria-label="Replay speed"><option value="10">10×</option><option value="30" selected>30×</option><option value="60">60×</option><option value="180">180×</option></select><input type="range" id="rpPos" min="0" max="0" value="0" aria-label="Replay position"><div class="sub" id="rpInfo"></div></div></section>
     <section class="card"><h2>Needs your attention</h2><ul class="attn" id="dAttn" style="margin:0;padding-left:20px"></ul><p class="sub" id="dAttnOk" style="margin:0">Every trip in this period has Business or Private and a business reason.</p></section>
+  </div>
+  <div id="dayView" hidden style="display:flex;flex-direction:column;gap:20px">
+    <section class="card" id="dayOff">
+      <h2 style="margin:0 0 4px">My day</h2>
+      <p class="sub" style="margin:0 0 10px">See your whole day as a timeline: sleep, walking, driving, time at the office and at clients, and your steps, with weekly trends. It uses the phone's low-power activity sensors, not GPS, so it's light on battery.</p>
+      <p class="sub" style="margin:0 0 12px"><b>Private:</b> this stays on this phone only. It isn't in the CSVs, reports or backups, and you can switch it off and delete it any time.</p>
+      <button class="btn solid" type="button" id="dayOnBtn">Switch on My day</button>
+    </section>
+    <div id="dayOnBox" hidden style="display:flex;flex-direction:column;gap:20px">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:22px" id="dayTitle">Today</h2>
+        <div class="row"><button class="btn" type="button" id="dayPrev" aria-label="Previous day">‹</button><input type="date" id="dayDate" style="width:auto"><button class="btn" type="button" id="dayNext" aria-label="Next day">›</button></div></div>
+      <section class="card"><div class="tiles" id="dayTiles"></div>
+        <div class="dayband" id="dayBand" aria-label="The day from midnight to midnight"></div><div class="xl" id="dayBandX"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+        <div class="legend" id="dayLegend" style="margin-top:8px"></div></section>
+      <section class="card"><h2>Timeline</h2><ul class="feed" id="dayList"></ul><p class="sub" id="dayEmpty" style="margin:0">Nothing recorded for this day yet. The sensors report when you start or stop moving, so give it a few hours.</p></section>
+      <div class="dgrid">
+        <section class="card"><h2>Sleep, last 14 days</h2><div class="cols" id="daySleepW"></div><div class="xl" id="daySleepWX"></div></section>
+        <section class="card"><h2>Steps, last 14 days</h2><div class="cols" id="dayStepsW"></div><div class="xl" id="dayStepsWX"></div></section>
+      </div>
+      <section class="card"><h2>Active, sitting and driving, last 14 days</h2><div class="legend" style="margin-bottom:6px"><span><i style="background:#2E9E5B"></i>On foot or cycling</span><span><i style="background:#0078B7"></i>Driving</span><span><i style="background:#B8C2CC"></i>Sitting or still (awake)</span></div><div class="cols" id="dayMixW"></div><div class="xl" id="dayMixWX"></div></section>
+      <section class="card"><h2>Privacy</h2><p class="sub" style="margin:0 0 10px">My day stays on this phone. Switching it off stops the sensors straight away.</p>
+        <div class="row"><button class="btn" type="button" id="dayOffBtn">Switch off My day</button><button class="btn danger" type="button" id="dayDel">Delete My day data</button></div></section>
+    </div>
   </div>
   <div id="repView" hidden style="display:flex;flex-direction:column;gap:14px">
     <div class="row noprint" style="justify-content:space-between">
@@ -629,11 +653,12 @@ $("eDel").onclick=async()=>{if(!editing)return;if($("eSure").hidden){$("eSure").
 let dashAt=0;const trackTimerBusy=()=>{const r=Date.now()-dashAt<30000&&!!open();if(!r)dashAt=Date.now();return r};
 const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 let view="log",dPeriod="12m",leafletP=null,map=null,mapLayer=null;
-function setView(v){view=v;document.querySelector(".wrap").classList.toggle("wide",v==="rep");$("logView").hidden=v!=="log";$("dashView").hidden=v!=="dash";$("repView").hidden=v!=="rep";
+function setView(v){view=v;document.querySelector(".wrap").classList.toggle("wide",v==="rep");$("logView").hidden=v!=="log";$("dashView").hidden=v!=="dash";$("repView").hidden=v!=="rep";$("dayView").hidden=v!=="day";$("tabDay").setAttribute("aria-selected",String(v==="day"));
   $("tabLog").setAttribute("aria-selected",String(v==="log"));$("tabDash").setAttribute("aria-selected",String(v==="dash"));$("tabRep").setAttribute("aria-selected",String(v==="rep"));
-  try{history.replaceState(null,"",v==="dash"?"#dashboard":v==="rep"?"#report":location.pathname)}catch(_){}if(v==="dash")renderDash();if(v==="rep")renderRep()}
+  try{history.replaceState(null,"",v==="dash"?"#dashboard":v==="rep"?"#report":v==="day"?"#myday":location.pathname)}catch(_){}if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="day")renderDay()}
 $("tabLog").onclick=()=>setView("log");$("tabDash").onclick=()=>setView("dash");$("tabRep").onclick=()=>setView("rep");
-window.addEventListener("hashchange",()=>setView(location.hash==="#dashboard"?"dash":location.hash==="#report"?"rep":"log"));
+window.addEventListener("hashchange",()=>setView(location.hash==="#dashboard"?"dash":location.hash==="#report"?"rep":location.hash==="#myday"?"day":"log"));
+$("tabDay").onclick=()=>setView("day");
 $("dPeriod").onchange=e=>{dPeriod=e.target.value;renderDash()};
 const fmtKm=k=>k>=100?Math.round(k).toLocaleString("en-ZA"):k.toFixed(1);
 const mkey=d=>ymd(d).slice(0,7);
@@ -973,6 +998,60 @@ $("discFile").onchange=async()=>{const f=$("discFile").files[0];if(!f)return;$("
 window.addEventListener("storage",e=>{if(e.key===CKEY){try{cars=JSON.parse(e.newValue||"[]")}catch(_){}renderCars();render()}});
 renderCars();
 
+// ---- My day (app only): activity transitions, sleep and steps, kept on this phone ----
+const YKEY="fleetcam-stuart-myday";
+var dayEv=(()=>{try{return JSON.parse(localStorage.getItem(YKEY)||"[]")}catch(_){return[]}})(),dayDirty=false,dayDate=ymd(new Date()),dayOn=false;
+function dayAdd(e){const o={t:e.type,ts:+e.ts};if(e.type==="act"){o.a=e.act;o.tr=e.tr;if(num(e.lat)){o.lat=e.lat;o.lng=e.lng}}else if(e.type==="sleep"){o.s=+e.start;o.e=+e.end;o.st=e.status}else o.n=+e.steps;
+  if(e.type==="sleep")dayEv=dayEv.filter(x=>!(x.t==="sleep"&&x.s===o.s));dayEv.push(o);dayDirty=true}
+function dayFlush(){if(!dayDirty)return;dayDirty=false;const cut=Date.now()/1000-180*86400;dayEv=dayEv.filter(x=>x.ts>cut).sort((a,b)=>a.ts-b.ts);try{localStorage.setItem(YKEY,JSON.stringify(dayEv))}catch(_){}if(view==="day")renderDay()}
+const ACT={sleep:["Asleep","#5B4B8A"],walking:["Walking","#2E9E5B"],running:["Running","#1E7D45"],cycling:["Cycling","#4CB07A"],vehicle:["In a vehicle","#7FA7C9"],drive:["Driving","#0078B7"],still:["Still","#B8C2CC"],place:["At a place","#E8A33D"]};
+// build the day's segments: activity transitions, sleep segments on top, Kilometa drives on top of that
+function daySegments(d0){const a=d0.getTime()/1000,b=a+86400,now=Date.now()/1000,end=Math.min(b,now),seg=[];
+  const acts=dayEv.filter(x=>x.t==="act"&&x.tr==="enter"&&x.ts<end).sort((p,q)=>p.ts-q.ts);
+  let prev=acts.filter(x=>x.ts<=a).pop();const inDay=acts.filter(x=>x.ts>a);
+  const list=(prev?[{...prev,ts:a}]:[]).concat(inDay);
+  for(let i=0;i<list.length;i++){const s=list[i].ts,e=i+1<list.length?list[i+1].ts:end;if(e>s)seg.push({s,e,k:list[i].a,lat:list[i].lat,lng:list[i].lng})}
+  const over=(k,s,e,extra)=>{s=Math.max(s,a);e=Math.min(e,end);if(e<=s)return;const out=[];for(const g of seg){if(g.e<=s||g.s>=e){out.push(g);continue}if(g.s<s)out.push({...g,e:s});if(g.e>e)out.push({...g,s:e})}out.push({s,e,k,...extra});out.sort((p,q)=>p.s-q.s);seg.length=0;seg.push(...out)};
+  dayEv.filter(x=>x.t==="sleep").forEach(x=>over("sleep",x.s,x.e,{}));
+  trips.forEach(t=>{const s=new Date(t.start.at).getTime()/1000,e=t.end?new Date(t.end.at).getTime()/1000:now;if(e>a&&s<b)over("drive",s,e,{trip:t.id})});
+  // name still time at saved places
+  seg.forEach(g=>{if(g.k==="still"&&num(g.lat)){const pl=matchPlace(g);if(pl){g.k="place";g.pl=pl}}});
+  // merge neighbours of the same kind
+  const m=[];seg.forEach(g=>{const l=m[m.length-1];if(l&&l.k===g.k&&(l.pl?.id||"")===(g.pl?.id||"")&&Math.abs(l.e-g.s)<61)l.e=g.e;else m.push({...g})});return m}
+function daySteps(d0){const a=d0.getTime()/1000,b=a+86400,snaps=dayEv.filter(x=>x.t==="steps").sort((p,q)=>p.ts-q.ts);let sum=0,last=snaps.filter(x=>x.ts<=a).pop();
+  for(const x of snaps.filter(x=>x.ts>a&&x.ts<=b)){if(last){const d=x.n-last.n;sum+=d>=0?d:x.n}last=x}return Math.round(sum)}
+function daySleep(d0){const a=d0.getTime()/1000,b=a+86400;// sleep that ended on this day (last night)
+  return dayEv.filter(x=>x.t==="sleep"&&x.e>a&&x.e<=b).reduce((s,x)=>s+(x.e-x.s),0)}
+function dayTotals(d0){const seg=daySegments(d0),t={sleep:daySleep(d0),steps:daySteps(d0),active:0,still:0,drive:0,work:0};
+  seg.forEach(g=>{const d=g.e-g.s;if(["walking","running","cycling"].includes(g.k))t.active+=d;else if(g.k==="drive"||g.k==="vehicle")t.drive+=d;else if(g.k==="still"||g.k==="place")t.still+=d;
+    if(g.k==="place"&&g.pl&&!/home/i.test(g.pl.type||""))t.work+=d});return{t,seg}}
+const dStart=v=>{const[y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d)};
+function renderDay(){if(!APP||view!=="day")return;$("dayOff").hidden=dayOn;$("dayOnBox").hidden=!dayOn;if(!dayOn)return;
+  const d0=dStart(dayDate),{t,seg}=dayTotals(d0),today=ymd(new Date());$("dayDate").value=dayDate;$("dayNext").disabled=dayDate>=today;
+  $("dayTitle").textContent=dayDate===today?"Today":dayDate===ymd(new Date(Date.now()-86400e3))?"Yesterday":d0.toLocaleDateString("en-ZA",{weekday:"long",day:"numeric",month:"long"});
+  $("dayTiles").innerHTML=[["Sleep",t.sleep?dur(t.sleep/60):"–","last night"],["Steps",t.steps?t.steps.toLocaleString("en-ZA"):"–",""],["On foot",dur(t.active/60),"walking, running, cycling"],["Driving",dur(t.drive/60),""],["At work and clients",dur(t.work/60),"saved places, not home"],["Sitting or still",dur(t.still/60),"awake"]]
+    .map(x=>'<div class="tile"><span class="lbl">'+x[0]+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<span class="sub">'+esc(x[2])+'</span>':'')+'</div>').join("");
+  const a=d0.getTime()/1000;$("dayBand").innerHTML=seg.map(g=>'<span title="'+esc((ACT[g.k]||ACT.still)[0]+(g.pl?" · "+g.pl.name:""))+'" style="left:'+((g.s-a)/864).toFixed(3)+'%;width:'+((g.e-g.s)/864).toFixed(3)+'%;background:'+(ACT[g.k]||ACT.still)[1]+'"></span>').join("");
+  const used=[...new Set(seg.map(g=>g.k))];$("dayLegend").innerHTML=used.map(k=>'<span><i style="background:'+(ACT[k]||ACT.still)[1]+'"></i>'+esc((ACT[k]||ACT.still)[0])+'</span>').join("");
+  const hmS=x=>hm(new Date(x*1000));
+  $("dayList").innerHTML=seg.filter(g=>g.k==="drive"||g.e-g.s>=(g.k==="vehicle"?300:180)).map(g=>{const tr=g.trip?trips.find(x=>x.id===g.trip):null,lab=g.k==="drive"&&tr?"Drove"+(matchPlace(tr.end)?" to "+matchPlace(tr.end).name:tr.end&&tr.end.addr?" to "+tr.end.addr.split(",")[0]:"")+" · "+fmtKm(tripKm(tr)||0)+" km":g.k==="place"?"At "+g.pl.name:(ACT[g.k]||ACT.still)[0];
+    return'<li><span class="ic" style="background:'+(ACT[g.k]||ACT.still)[1]+'"></span><span><b>'+esc(hmS(g.s)+" to "+hmS(g.e))+'</b> · '+esc(lab)+'<br><small>'+esc(dur((g.e-g.s)/60))+'</small></span><span></span></li>'}).join("");
+  $("dayEmpty").hidden=seg.length>0;
+  // 14-day trends
+  const days=[];for(let i=13;i>=0;i--){const d=new Date(d0);d.setDate(d.getDate()-i);days.push(d)}const tot=days.map(d=>dayTotals(d).t),lab=days.map(d=>String(d.getDate()));
+  stacked($("daySleepW"),$("daySleepWX"),tot.map((x,i)=>({tip:ymd(days[i])+": "+(x.sleep?dur(x.sleep/60)+" sleep":"no sleep recorded"),label:x.sleep?(x.sleep/3600).toFixed(1):"",parts:[{v:x.sleep/3600,col:"#5B4B8A"}]})),lab);
+  stacked($("dayStepsW"),$("dayStepsWX"),tot.map((x,i)=>({tip:ymd(days[i])+": "+x.steps.toLocaleString("en-ZA")+" steps",label:x.steps?(x.steps>=1000?(x.steps/1000).toFixed(1)+"k":String(x.steps)):"",parts:[{v:x.steps,col:"#2E9E5B"}]})),lab);
+  stacked($("dayMixW"),$("dayMixWX"),tot.map((x,i)=>({tip:ymd(days[i])+": on foot "+dur(x.active/60)+", driving "+dur(x.drive/60)+", still "+dur(x.still/60),label:"",parts:[{v:x.active,col:"#2E9E5B"},{v:x.drive,col:"#0078B7"},{v:x.still,col:"#B8C2CC"}]})),lab)}
+["daySleepW","dayStepsW","dayMixW"].forEach(id=>bindTips($(id)));
+$("dayPrev").onclick=()=>{const d=dStart(dayDate);d.setDate(d.getDate()-1);dayDate=ymd(d);renderDay()};
+$("dayNext").onclick=()=>{const d=dStart(dayDate);d.setDate(d.getDate()+1);if(ymd(d)<=ymd(new Date())){dayDate=ymd(d);renderDay()}};
+$("dayDate").onchange=()=>{if($("dayDate").value)dayDate=$("dayDate").value;renderDay()};
+$("dayOnBtn").onclick=async()=>{try{const r=await dl("dayEnable");dayOn=!!r.on&&!!r.permission;if(r.error)say(r.error,true);else say("My day is on. The timeline fills in as you move about during the day.");dl("daySteps").catch(()=>{});renderDay()}catch(e){say(e.message||String(e),true)}};
+$("dayOffBtn").onclick=async()=>{try{await dl("dayDisable");dayOn=false;say("My day is off. Nothing more is recorded.");renderDay()}catch(e){say(e.message||String(e),true)}};
+$("dayDel").onclick=()=>{if($("dayDel").dataset.sure!=="1"){$("dayDel").dataset.sure="1";$("dayDel").textContent="Tap again to delete";return}
+  dayEv=[];try{localStorage.removeItem(YKEY)}catch(_){}$("dayDel").dataset.sure="";$("dayDel").textContent="Delete My day data";say("My day data deleted. Your drives are kept.");renderDay()};
+if(APP){$("tabDay").hidden=false;dl("dayStatus").then(r=>{dayOn=!!r.on&&!!r.permission;if(dayOn)dl("daySteps").catch(()=>{});if(location.hash==="#myday")setView("day");else renderDay()}).catch(()=>{})}
+
 // ---- backup / restore: one file with every trip, GPS point and saved place ----
 $("bkSave").onclick=()=>{const a=load();saveFile("Stuart_drive_log_backup_"+ymd(new Date())+".json",JSON.stringify({app:"fleetcam-drive-log",v:1,exported:new Date().toISOString(),trips:a,places,cars}),"application/json");
   say("Backup made: "+a.length+" trip"+(a.length===1?"":"s")+" and "+places.length+" saved place"+(places.length===1?"":"s")+".")};
@@ -998,6 +1077,7 @@ function applyNative(evs){if(!evs.length)return;const a=load();let changed=false
     if(e.type==="carStart"){if(!openT()){const id=ms.toString(36)+Math.random().toString(36).slice(2,6);a.push({id,start:{at},end:null,carId:(e.address&&carByBt(e.address)?.id)||defaultCarId(),kind:"",reason:"",createdAt:at,auto:"car"});started=id;changed=true}}
     else if(e.type==="carEnd"){const o=openT();if(o&&ms>=new Date(o.start.at).getTime()){const tr=o.track||[],lp=tr[tr.length-1];o.end={at};
       if(lp&&Math.abs(ms/1000-lp[2])<180)Object.assign(o.end,{lat:lp[0],lng:lp[1],acc:lp[3]});else o.end.locNote="No GPS fix when the drive ended.";ended=o.id;changed=true}}
+    else if(e.type==="act"||e.type==="sleep"||e.type==="steps"){dayAdd(e)}
     else if(e.type==="kind"&&(e.kind==="Business"||e.kind==="Private")){const o=openT()||(()=>{const l=a.filter(t=>t.end).sort((x,y)=>x.start.at<y.start.at?1:-1)[0];return l&&(!l.kind||(l.kind==="Business"&&!l.reason))?l:null})();
       if(o){o.kind=e.kind;if(e.kind==="Private")o.reason="";changed=true}}
     else if(e.type==="fix"&&num(e.lat)&&num(e.lng)){const f={lat:e.lat,lng:e.lng,acc:Math.round(e.acc||0),ts:ms,spd:num(e.spd)&&e.spd>=0?e.spd:null};
@@ -1006,7 +1086,7 @@ function applyNative(evs){if(!evs.length)return;const a=load();let changed=false
       const o=openT();if(o&&ms>=new Date(o.start.at).getTime()-5000){const tr=o.track||(o.track=[]),ts=Math.round(ms/1000);
         if(!tr.length||tr[tr.length-1][2]<ts){const rd=isLive?roadNow():null;tr.push([+f.lat.toFixed(6),+f.lng.toFixed(6),ts,f.acc,f.spd==null?null:Math.round(f.spd),rd?.limit??null,rd?.est?1:0]);changed=true}
         if(!hasLoc(o.start)&&!o.start.manual&&ms-new Date(o.start.at).getTime()<180000&&f.acc<=100){Object.assign(o.start,{lat:f.lat,lng:f.lng,acc:f.acc});delete o.start.locNote;changed=true}}}}
-  if(changed)persist(a);
+  if(changed)persist(a);dayFlush();
   if(live){gpsErr="";if(a.some(t=>!t.end))roadLookup(live)}
   if(changed)refresh();else showLive();
   if(started)say("Car connected: drive started at "+hm(new Date(a.find(t=>t.id===started).start.at))+".");

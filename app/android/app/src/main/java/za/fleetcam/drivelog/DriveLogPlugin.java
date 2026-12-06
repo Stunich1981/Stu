@@ -42,7 +42,8 @@ import org.json.JSONArray;
         @Permission(alias = "location", strings = { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }),
         @Permission(alias = "background", strings = { Manifest.permission.ACCESS_BACKGROUND_LOCATION }),
         @Permission(alias = "notifications", strings = { "android.permission.POST_NOTIFICATIONS" }),
-        @Permission(alias = "bluetooth", strings = { "android.permission.BLUETOOTH_CONNECT" })
+        @Permission(alias = "bluetooth", strings = { "android.permission.BLUETOOTH_CONNECT" }),
+        @Permission(alias = "activity", strings = { "android.permission.ACTIVITY_RECOGNITION" })
     }
 )
 public class DriveLogPlugin extends Plugin {
@@ -53,6 +54,7 @@ public class DriveLogPlugin extends Plugin {
     public void load() {
         instance = this;
         TripService.channels(getContext());
+        if (DayTracker.on(getContext())) DayTracker.start(getContext());
     }
 
     /** Tell the page there is something new in the queue. */
@@ -190,6 +192,41 @@ public class DriveLogPlugin extends Plugin {
         CarState.changed();
         call.resolve();
     }
+
+    // ---- My day ----
+    private JSObject dayState() {
+        JSObject o = new JSObject();
+        o.put("on", DayTracker.on(getContext()));
+        o.put("permission", DayTracker.hasPermission(getContext()));
+        return o;
+    }
+
+    @PluginMethod
+    public void dayStatus(PluginCall call) { call.resolve(dayState()); }
+
+    @PluginMethod
+    public void dayEnable(PluginCall call) {
+        if (!DayTracker.hasPermission(getContext())) { requestPermissionForAlias("activity", call, "dayPermDone"); return; }
+        String err = DayTracker.start(getContext());
+        JSObject o = dayState();
+        if (err != null) o.put("error", err);
+        call.resolve(o);
+    }
+
+    @PermissionCallback
+    private void dayPermDone(PluginCall call) {
+        if (!DayTracker.hasPermission(getContext())) { JSObject o = dayState(); o.put("error", "Physical activity permission is off. Allow it in the app's settings."); call.resolve(o); return; }
+        String err = DayTracker.start(getContext());
+        JSObject o = dayState();
+        if (err != null) o.put("error", err);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void dayDisable(PluginCall call) { DayTracker.stop(getContext()); call.resolve(dayState()); }
+
+    @PluginMethod
+    public void daySteps(PluginCall call) { DayTracker.snapshotSteps(getContext(), () -> call.resolve(dayState())); }
 
     @PluginMethod
     public void drain(PluginCall call) {
