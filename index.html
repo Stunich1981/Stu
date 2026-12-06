@@ -679,6 +679,10 @@ const dayStart=v=>{const[y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d
 const shiftDay=n=>{const a=dayStart($("rFrom").value||ymd(new Date()));a.setDate(a.getDate()+n);$("rFrom").value=$("rTo").value=ymd(a);renderRep()};
 $("rPrev").onclick=()=>shiftDay(-1);$("rNext").onclick=()=>shiftDay(1);$("rToday").onclick=()=>{$("rFrom").value=$("rTo").value=ymd(new Date());renderRep()};
 $("rFrom").onchange=()=>{if($("rTo").value<$("rFrom").value)$("rTo").value=$("rFrom").value;renderRep()};$("rTo").onchange=()=>{if($("rTo").value<$("rFrom").value)$("rFrom").value=$("rTo").value;renderRep()};
+$("rVeh").onclick=async e=>{const id=e.target.dataset&&e.target.dataset.rcar;
+  if(e.target.id==="rScan"){setView("log");$("carsCard").scrollIntoView({behavior:"smooth"});return}
+  if(!id)return;const{rows}=repData();const ids=rows.filter(r=>r.t&&!carOf(r.t)).map(r=>r.t.id);
+  const a=load();a.forEach(t=>{if(ids.includes(t.id))t.carId=id});persist(a);localStorage.setItem(DKEY,id);refresh();renderRep();say(ids.length+" drive"+(ids.length===1?"":"s")+" now on "+cars.find(c=>c.id===id).plate+".")};
 $("rPrint").onclick=()=>{if(APP){dl("print",{name:"Drives and stops "+$("rFrom").value}).catch(e=>say(e.message||"Printing isn't available here.",true));return}try{window.print()}catch(_){say("Printing isn't available here.",true)}};
 function repData(){const from=dayStart($("rFrom").value||ymd(new Date())),to=dayStart($("rTo").value||$("rFrom").value);to.setDate(to.getDate()+1);
   const now=new Date(),endCap=to<now?to:now;const all=trips.slice().sort((a,b)=>a.start.at<b.start.at?-1:1);
@@ -702,7 +706,11 @@ function renderRep(){if(view!=="rep")return;const{from,to,rows,inR}=repData();co
   const L=[["Route length",km.toFixed(2)+" Km"],["Move duration",hms(mvMs)],["Stop duration",hms(stMs)],["Top speed",top?top+" KM/H":"–"],["Average speed",mvMs>60000?Math.round(km/(mvMs/3600000))+" KM/H":"–"]];
   const Rr=[["Drives",mv.length],["Business km",bk.toFixed(2)+" Km"],["Private km",mv.filter(r=>r.t.kind==="Private").reduce((a,r)=>a+(r.km||0),0).toFixed(2)+" Km"],["Stops",stp.length],["Drivers","Stuart"]].concat((v=>v.length?[["Vehicles",v.join(", ")]]:[])([...new Set(mv.map(r=>carOf(r.t)?.plate).filter(Boolean))]));
   {const v=[...new Set(mv.map(r=>carOf(r.t)).filter(Boolean))];
-   $("rVeh").innerHTML=v.map(c=>'<div class="vehT">Vehicle: '+esc(c.plate)+'</div><div class="veh">'+[["Registration",c.plate],["Make",c.make],["Model",c.model],["Colour",c.colour],["Body type",c.desc],["VIN",c.vin],["Engine no.",c.engine],["Register no.",c.regNo],["Licence disc no.",c.discNo],["Disc expires",c.expiry]].map(x=>'<div><b>'+x[0]+'</b><span>'+esc(x[1]||"–")+'</span></div>').join("")+'</div>').join("");
+   const noCar=mv.filter(r=>!carOf(r.t));
+   const fixCar=noCar.length?'<div class="vehT noprint" style="font-weight:normal;padding-bottom:12px">'+(cars.length
+       ?noCar.length+' drive'+(noCar.length===1?' has':'s have')+' no car yet. '+cars.map(c=>'<button class="btn" type="button" data-rcar="'+esc(c.id)+'">Put '+esc(c.plate)+' on '+(noCar.length===1?'it':'them')+'</button>').join(" ")
+       :'No car saved yet. <button class="btn solid" type="button" id="rScan">Scan licence disc</button> (under My cars on the Log tab).')+'</div>':'';
+   $("rVeh").innerHTML=fixCar+v.map(c=>'<div class="vehT">Vehicle: '+esc(c.plate)+'</div><div class="veh">'+[["Registration",c.plate],["Make",c.make],["Model",c.model],["Colour",c.colour],["Body type",c.desc],["VIN",c.vin],["Engine no.",c.engine],["Register no.",c.regNo],["Licence disc no.",c.discNo],["Disc expires",c.expiry]].map(x=>'<div><b>'+x[0]+'</b><span>'+esc(x[1]||"–")+'</span></div>').join("")+'</div>').join("");
    $("rDev").textContent="Phone GPS · Stuart"+(v.length?" · "+v.map(c=>c.plate+" ("+[c.make,c.model].filter(Boolean).join(" ")+")").join(", "):"")}
   const col=a=>'<section>'+a.map(x=>'<div><b>'+x[0]+':</b><span>'+esc(x[1])+'</span></div>').join("")+'</section>';
   $("rSum").innerHTML=col(L)+col(Rr)}
@@ -759,10 +767,11 @@ function renderCars(){const list=$("carList");$("carEmpty").hidden=cars.length>0
       +'<span>'+esc([c.make,c.model,c.colour].filter(Boolean).join(" · "))+'</span>'
       +'<div class="kv"><span>VIN</span><b>'+esc(c.vin||"–")+'</b><span>Engine no.</span><b>'+esc(c.engine||"–")+'</b><span>Body type</span><b>'+esc(c.desc||"–")+'</b><span>Register no.</span><b>'+esc(c.regNo||"–")+'</b><span>Disc no.</span><b>'+esc(c.discNo||"–")+'</b><span>Disc expires</span><b>'+ex+'</b>'
       +(APP?'<span>Bluetooth</span><b>'+(bt?esc(bt):"Not linked")+'</b>':'')+'<span>Trips</span><b>'+n.length+' · '+km.toFixed(0)+' km</b></div>'
-      +'<div class="row">'+(APP?'<button class="btn" type="button" data-cbt="'+esc(c.id)+'">'+(bt?"Change Bluetooth":"Link Bluetooth")+'</button>':'')+(cars.length>1&&c.id!==def?'<button class="btn" type="button" data-cdef="'+esc(c.id)+'">Use for new trips</button>':'')+'<button class="btn danger" type="button" data-cdel="'+esc(c.id)+'" style="margin-left:auto">Delete</button></div>'
+      +'<div class="row">'+(APP?'<button class="btn" type="button" data-cbt="'+esc(c.id)+'">'+(bt?"Change Bluetooth":"Link Bluetooth")+'</button>':'')+(cars.length>1&&c.id!==def?'<button class="btn" type="button" data-cdef="'+esc(c.id)+'">Use for new trips</button>':'')+((nn=>nn?'<button class="btn" type="button" data-call="'+esc(c.id)+'">Put on '+nn+' trip'+(nn===1?'':'s')+' with no car</button>':'')(trips.filter(t=>!carOf(t)).length))+'<button class="btn danger" type="button" data-cdel="'+esc(c.id)+'" style="margin-left:auto">Delete</button></div>'
       +'<div data-cbtl="'+esc(c.id)+'" hidden style="display:flex;flex-direction:column;gap:6px"></div></div>'}).join("")}
 $("carList").onclick=async e=>{const d=e.target.dataset||{};
   if(d.cdef){localStorage.setItem(DKEY,d.cdef);renderCars();render();say("New trips will use "+carName(cars.find(c=>c.id===d.cdef))+".")}
+  if(d.call){const a=load();let n=0;a.forEach(t=>{if(!carOf(t)){t.carId=d.call;n++}});persist(a);localStorage.setItem(DKEY,d.call);refresh();say(n+" trip"+(n===1?"":"s")+" now on "+cars.find(c=>c.id===d.call).plate+".");return}
   if(d.cdel){if(e.target.dataset.sure!=="1"){e.target.dataset.sure="1";e.target.textContent="Tap again to delete";return}
     cars=cars.filter(c=>c.id!==d.cdel);saveCars();renderCars();render();say("Car deleted. Its trips stay, without the car.")}
   if(d.cbt){const box=document.querySelector('[data-cbtl="'+d.cbt+'"]');let r;
