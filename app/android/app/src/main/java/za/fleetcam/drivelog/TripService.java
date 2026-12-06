@@ -53,10 +53,10 @@ public class TripService extends Service implements LocationListener {
     public static boolean running() { return inst != null; }
 
     // ---- called from the Bluetooth receiver ----
-    static void carConnected(Context ctx) {
+    static void carConnected(Context ctx, String address) {
         TripService s = inst;
         if (s != null) { s.cancelPendingEnd(); return; }
-        TripStore.event(ctx, "carStart", System.currentTimeMillis());
+        TripStore.event(ctx, "carStart", System.currentTimeMillis(), address);
         start(ctx);
     }
 

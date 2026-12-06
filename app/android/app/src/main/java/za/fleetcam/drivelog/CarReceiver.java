@@ -14,7 +14,7 @@ public class CarReceiver extends BroadcastReceiver {
         if (android.os.Build.VERSION.SDK_INT >= 33) d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
         else d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
         if (d == null || !TripStore.isCar(ctx, d.getAddress())) return;
-        if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) TripService.carConnected(ctx);
+        if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) TripService.carConnected(ctx, d.getAddress());
         else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) TripService.carDisconnected(ctx);
     }
 }

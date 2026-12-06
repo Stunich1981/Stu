@@ -29,11 +29,14 @@ public final class TripStore {
         DriveLogPlugin.ping();
     }
 
-    public static void event(Context ctx, String type, long ms) {
+    public static void event(Context ctx, String type, long ms) { event(ctx, type, ms, null); }
+
+    public static void event(Context ctx, String type, long ms, String address) {
         try {
             JSONObject o = new JSONObject();
             o.put("type", type);
             o.put("ts", ms / 1000.0);
+            if (address != null) o.put("address", address);
             add(ctx, o);
         } catch (Exception ignored) {}
     }
