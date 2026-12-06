@@ -108,6 +108,12 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
 .dlg[hidden]{display:none}
 .dlg .card{max-width:440px;width:100%;display:flex;flex-direction:column;gap:10px}
 footer{color:var(--muted);font-size:12px;text-align:center}
+.setup{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.setup li{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px}
+.setup li:first-child{border-top:0;padding-top:0}
+.setup .ok{color:var(--green-dk);font-weight:600}
+.carpick{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.carpick[aria-pressed="true"]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
 .rep{background:var(--panel);border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.06);font-size:12px;color:var(--muted)}
 .rep .rh{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--ink);font-size:14px}
 .rep .rh svg{vertical-align:-2px;margin-right:6px}
@@ -179,6 +185,16 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     </div>
   </section>
 
+  <section class="card" id="appSetup" hidden>
+    <h2 style="margin:0 0 4px">Phone setup</h2>
+    <p class="sub" style="margin:0 0 10px" id="setupHint">So drives keep recording with the screen locked, and start and stop by themselves in the car.</p>
+    <ul class="setup" id="setupList"></ul>
+    <div id="carPickBox" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <span class="lbl">Tap your car's Bluetooth (you can pick more than one car)</span>
+      <div id="carPickList" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div class="row"><button class="btn solid" type="button" id="carPickSave">Save</button><button class="btn" type="button" id="carPickCancel">Cancel</button></div>
+    </div>
+  </section>
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2 style="margin:0">Trips</h2>
@@ -213,8 +229,12 @@ footer{color:var(--muted);font-size:12px;text-align:center}
     <p class="sub" id="placeEmpty" style="margin:10px 0 0">No saved places yet. After a trip ends somewhere new, tap Save this place.</p>
   </section>
 
+  <section class="card">
+    <h2 style="margin:0 0 4px">Backup</h2>
+    <p class="sub" style="margin:0 0 10px">Back up saves every trip, GPS point and saved place in one file. Use it to move your log to the Drive Log app or a new phone: tap Restore there and pick the file. Trips already on that phone stay.</p>
+    <div class="row"><button class="btn solid" type="button" id="bkSave">Back up everything</button><button class="btn" type="button" id="bkLoad">Restore from backup</button><input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden></div>
+  </section>
   </div>
-
   <div id="dashView" hidden style="display:flex;flex-direction:column;gap:20px">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:22px" id="dTitle">Dashboard</h2>
       <div class="row"><label class="sub" for="dPeriod">Period</label><select id="dPeriod" style="width:auto"></select></div></div>
@@ -299,6 +319,10 @@ const hm=d=>pad(d.getHours())+":"+pad(d.getMinutes());
 const dur=m=>Math.floor(m/60)+":"+pad(Math.round(m%60));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=v=>typeof v==="number"&&isFinite(v);
+// Inside the Android app (Capacitor) the DriveLog plugin records GPS with the screen locked and handles the car's Bluetooth
+const APP=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.nativePromise);
+const dl=(m,o)=>Capacitor.nativePromise("DriveLog",m,o||{});
+let nativeReady=false,nativeRunning=false;
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 let col=null,trips=[],month=ymd(new Date()).slice(0,7),fixFor=null,editing=null,busy=false;
 
@@ -338,7 +362,8 @@ function parseCoords(s){s=String(s||"").trim();if(!s)return null;
   const m=s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||s.match(/[?&](?:q|query|ll)=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/)||s.match(/^\s*(-?\d+\.?\d*)\s*[, ]\s*(-?\d+\.?\d*)\s*$/);
   if(!m)return null;const lat=+m[1],lng=+m[2];return Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null}
 
-function getPos(){return new Promise(res=>{
+function getPos(){if(APP)return dl("getPosition").then(p=>({lat:p.lat,lng:p.lng,acc:Math.round(p.acc)}),e=>({err:(e&&e.message)||"The phone couldn't find its location."}));
+  return new Promise(res=>{
   if(!navigator.geolocation)return res({err:"This browser has no location service."});
   try{navigator.geolocation.getCurrentPosition(
     p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}),
@@ -361,6 +386,7 @@ async function stamp(){
   return p}
 
 async function tap(kind){
+  if(APP&&kind==="end"&&!busy)await drainNative();
   if(busy||!col)return;busy=true;$("startBtn").disabled=$("endBtn").disabled=true;
   say(kind==="start"?"Saving start time and finding your location…":"Saving end time and finding your location…");
   // time is fixed at the tap, before the GPS wait
@@ -439,11 +465,13 @@ function onFix(p){const f={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math
   else if(lastFix&&f.ts-lastFix.ts>=2000&&f.acc<=50&&lastFix.acc<=50){const v=km(lastFix,f)/((f.ts-lastFix.ts)/3600000);if(v<250)f.spd=v}
   lastFix=f;gpsErr="";if(open())roadLookup(f);showLive()}
 function onGpsErr(e){gpsErr=e.code===1?"Location permission is off for this page. Allow it in the browser settings.":"Waiting for a GPS signal…";showLive()}
-async function keepAwake(){try{if("wakeLock" in navigator&&document.visibilityState==="visible"&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null;showLive()})}}catch(_){}showLive()}
-function startTracking(){if(watchId!=null||!navigator.geolocation)return;
+async function keepAwake(){if(APP)return showLive();try{if("wakeLock" in navigator&&document.visibilityState==="visible"&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>{wake=null;showLive()})}}catch(_){}showLive()}
+function startTracking(){if(APP){if(!nativeRunning){nativeRunning=true;dl("start").catch(()=>{nativeRunning=false})}return}
+  if(watchId!=null||!navigator.geolocation)return;
   watchId=navigator.geolocation.watchPosition(onFix,onGpsErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   trackTimer=setInterval(saveFix,10000);keepAwake()}
-function stopTracking(){if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(trackTimer);trackTimer=null;lastFix=null;liveAddr="";liveAddrAt=0;
+function stopTracking(){if(APP){if(nativeReady&&nativeRunning){nativeRunning=false;lastFix=null;liveAddr="";liveAddrAt=0;dl("stop").catch(()=>{})}return}
+  if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(trackTimer);trackTimer=null;lastFix=null;liveAddr="";liveAddrAt=0;
   if(wake){wake.release().catch(()=>{});wake=null}}
 // ---- road speed limit from OpenStreetMap (Overpass), looked up at most every 15 s or 150 m ----
 let road=null,roadQ={at:0,lat:0,lng:0,busy:false};
@@ -464,7 +492,7 @@ async function roadLookup(f){if(roadQ.busy||f.acc>60)return;const moved=roadQ.at
 const roadNow=()=>road&&Date.now()-road.ts<90000?road:null;
 function tripOver(t){let n=0,mx=0;(t.track||[]).forEach(p=>{if(p[4]!=null&&p[5]!=null&&p[4]>p[5]){n++;mx=Math.max(mx,p[4]-p[5])}});return{secs:n*10,max:mx,n}}
 let saving=false;
-async function saveFix(){const o=open();if(!o||busy||saving)return;
+async function saveFix(){const o=open();if(APP||!o||busy||saving)return;
   if(!lastFix||Date.now()-lastFix.ts>15000){navigator.geolocation.getCurrentPosition(onFix,onGpsErr,{enableHighAccuracy:true,maximumAge:5000,timeout:9000})}
   if(!lastFix||Date.now()-lastFix.ts>30000)return;
   const tr=o.track||[];const ts=Math.round(lastFix.ts/1000);if(tr.length&&tr[tr.length-1][2]===ts)return;
@@ -479,7 +507,7 @@ function showLive(){const o=open();const g=$("liveGps");if(!o){g.innerHTML="";re
   g.innerHTML='<span class="lbl">Now</span><span>'+(lastFix?'<b>'+lastFix.lat.toFixed(5)+", "+lastFix.lng.toFixed(5)+'</b> (±'+lastFix.acc+' m) · '+new Date(lastFix.ts).toLocaleTimeString("en-ZA",{hour12:false})+(liveAddr?'<br>'+esc(liveAddr):''):esc(gpsErr||"Finding GPS…"))+'</span>'
     +(()=>{const sp=tripSpeed(o);return sp.max!=null?'<span class="lbl">Top speed</span><span><b>'+sp.max+' km/h</b> this trip</span>':''})()
     +'<span class="lbl">Recorded</span><span><b>'+n+'</b> GPS point'+(n===1?"":"s")+' · <b>'+(k!=null?k.toFixed(1):"0.0")+' km</b> so far</span>';
-  $("liveNote").textContent=wake?"Screen kept on while you drive. Keep this page open: phones pause web pages when another app is in front.":"Keep this page open with the screen on: phones pause web pages when the screen locks."}
+  $("liveNote").textContent=APP?"Recording a GPS point every 10 seconds, also with the screen locked. You can close the app; the notification shows it's still recording.":wake?"Screen kept on while you drive. Keep this page open: phones pause web pages when another app is in front.":"Keep this page open with the screen on: phones pause web pages when the screen locks."}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&open()){keepAwake();saveFix()}});
 
 let tick=null,lastTg=null;
@@ -622,7 +650,7 @@ const dayStart=v=>{const[y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d
 const shiftDay=n=>{const a=dayStart($("rFrom").value||ymd(new Date()));a.setDate(a.getDate()+n);$("rFrom").value=$("rTo").value=ymd(a);renderRep()};
 $("rPrev").onclick=()=>shiftDay(-1);$("rNext").onclick=()=>shiftDay(1);$("rToday").onclick=()=>{$("rFrom").value=$("rTo").value=ymd(new Date());renderRep()};
 $("rFrom").onchange=()=>{if($("rTo").value<$("rFrom").value)$("rTo").value=$("rFrom").value;renderRep()};$("rTo").onchange=()=>{if($("rTo").value<$("rFrom").value)$("rFrom").value=$("rTo").value;renderRep()};
-$("rPrint").onclick=()=>{try{window.print()}catch(_){say("Printing isn't available here.",true)}};
+$("rPrint").onclick=()=>{if(APP){dl("print",{name:"Drives and stops "+$("rFrom").value}).catch(e=>say(e.message||"Printing isn't available here.",true));return}try{window.print()}catch(_){say("Printing isn't available here.",true)}};
 function repData(){const from=dayStart($("rFrom").value||ymd(new Date())),to=dayStart($("rTo").value||$("rFrom").value);to.setDate(to.getDate()+1);
   const now=new Date(),endCap=to<now?to:now;const all=trips.slice().sort((a,b)=>a.start.at<b.start.at?-1:1);
   const inR=all.filter(t=>{const st=new Date(t.start.at),en=t.end?new Date(t.end.at):now;return en>from&&st<to});
@@ -669,12 +697,105 @@ col={add:async d=>{const a=load();const id=Date.now().toString(36)+Math.random()
             delete:async()=>{persist(load().filter(t=>t.id!==id));refresh()}})};
 window.addEventListener("storage",e=>{if(e.key===KEY)refresh();if(e.key===PKEY){try{places=JSON.parse(e.newValue||"[]")}catch(_){}render()}});
 $("dl").hidden=false;
-function saveFile(name,text){const b=new Blob(["\ufeff"+text],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
+function saveFile(name,text,mime){mime=mime||"text/csv";const bom=mime==="text/csv"?"\ufeff":"";
+  if(APP){dl("share",{name,text:bom+text,mime}).catch(e=>say(e.message||"Couldn't save the file.",true));return}
+  const b=new Blob([bom+text],{type:mime});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
 $("dlPts").onclick=()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[["Trip started","Business or private","Date","Time","Latitude","Longitude","Accuracy (m)","Speed (km/h)","Road limit (km/h)","Limit guessed"].map(q).join(",")];
   monthTrips().slice().reverse().forEach(t=>{const st=new Date(t.start.at);(t.track||[]).forEach(p=>{const d=new Date(p[2]*1000);lines.push([ymd(st)+" "+hm(st),t.kind||"",ymd(d),d.toLocaleTimeString("en-ZA",{hour12:false}),p[0],p[1],p[3],p[4]??"",p[5]??"",p[5]==null?"":p[6]?"Yes":"No"].map(q).join(","))})});
   if(lines.length<2){say("No GPS points this month yet.",true);return}saveFile("Stuart_GPS_points_"+month+".csv",lines.join("\r\n"))};
-$("dl").onclick=()=>{const b=new Blob(["\ufeff"+csv()],{type:"text/csv"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="Stuart_drive_log_"+month+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
-if(!navigator.geolocation)say("This browser has no GPS access.",true);
+$("dl").onclick=()=>saveFile("Stuart_drive_log_"+month+".csv",csv());
+if(!APP&&!navigator.geolocation)say("This browser has no GPS access.",true);
+
+// ---- backup / restore: one file with every trip, GPS point and saved place ----
+$("bkSave").onclick=()=>{const a=load();saveFile("Stuart_drive_log_backup_"+ymd(new Date())+".json",JSON.stringify({app:"fleetcam-drive-log",v:1,exported:new Date().toISOString(),trips:a,places}),"application/json");
+  say("Backup made: "+a.length+" trip"+(a.length===1?"":"s")+" and "+places.length+" saved place"+(places.length===1?"":"s")+".")};
+$("bkLoad").onclick=()=>{$("bkFile").value="";$("bkFile").click()};
+$("bkFile").onchange=async()=>{const f=$("bkFile").files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text());const bt=Array.isArray(j)?j:j.trips,bp=Array.isArray(j.places)?j.places:[];
+    if(!Array.isArray(bt))throw new Error("This isn't a drive log backup file.");
+    const a=load(),have=new Set(a.map(t=>t.id));let nt=0,np=0;
+    for(const t of bt){if(t&&t.id&&t.start&&t.start.at&&!have.has(t.id)){if(!t.end&&a.some(x=>!x.end))t.end={at:t.start.at,locNote:"Open trip from backup"};a.push(t);have.add(t.id);nt++}}
+    const hp=new Set(places.map(p=>p.id));for(const p of bp){if(p&&p.id&&num(p.lat)&&num(p.lng)&&!hp.has(p.id)){places.push(p);hp.add(p.id);np++}}
+    persist(a);savePlaces();refresh();say("Restored "+nt+" trip"+(nt===1?"":"s")+" and "+np+" saved place"+(np===1?"":"s")+". Trips that were already here were kept.")}
+  catch(e){say("Couldn't restore: "+(e.message||e),true)}};
+
+// ---- Android app: read what the phone recorded (GPS points, car connected / disconnected) ----
+let draining=false,drainAgain=false,addrBusy=false,addrTry=0;
+async function drainNative(){if(!APP)return;if(draining){drainAgain=true;return}draining=true;
+  try{do{drainAgain=false;const r=await dl("drain");nativeRunning=!!r.running;nativeReady=true;applyNative(r.events||[])}while(drainAgain)}catch(_){}
+  draining=false;if(open()&&!nativeRunning)startTracking();else if(!open()&&nativeRunning)stopTracking()}
+function applyNative(evs){if(!evs.length)return;const a=load();let changed=false,started=null,ended=null,live=null;
+  const openT=()=>a.find(t=>!t.end);
+  for(const e of evs){const ms=Math.round(e.ts*1000),at=new Date(ms).toISOString();
+    if(e.type==="carStart"){if(!openT()){const id=ms.toString(36)+Math.random().toString(36).slice(2,6);a.push({id,start:{at},end:null,kind:"",reason:"",createdAt:at,auto:"car"});started=id;changed=true}}
+    else if(e.type==="carEnd"){const o=openT();if(o&&ms>=new Date(o.start.at).getTime()){const tr=o.track||[],lp=tr[tr.length-1];o.end={at};
+      if(lp&&Math.abs(ms/1000-lp[2])<180)Object.assign(o.end,{lat:lp[0],lng:lp[1],acc:lp[3]});else o.end.locNote="No GPS fix when the drive ended.";ended=o.id;changed=true}}
+    else if(e.type==="fix"&&num(e.lat)&&num(e.lng)){const f={lat:e.lat,lng:e.lng,acc:Math.round(e.acc||0),ts:ms,spd:num(e.spd)&&e.spd>=0?e.spd:null};
+      if(f.spd==null&&lastFix&&f.ts-lastFix.ts>=2000&&f.acc<=50&&lastFix.acc<=50){const v=km(lastFix,f)/((f.ts-lastFix.ts)/3600000);if(v<250)f.spd=v}
+      lastFix=f;const isLive=Date.now()-ms<30000;if(isLive)live=f;
+      const o=openT();if(o&&ms>=new Date(o.start.at).getTime()-5000){const tr=o.track||(o.track=[]),ts=Math.round(ms/1000);
+        if(!tr.length||tr[tr.length-1][2]<ts){const rd=isLive?roadNow():null;tr.push([+f.lat.toFixed(6),+f.lng.toFixed(6),ts,f.acc,f.spd==null?null:Math.round(f.spd),rd?.limit??null,rd?.est?1:0]);changed=true}
+        if(!hasLoc(o.start)&&!o.start.manual&&ms-new Date(o.start.at).getTime()<180000&&f.acc<=100){Object.assign(o.start,{lat:f.lat,lng:f.lng,acc:f.acc});delete o.start.locNote;changed=true}}}}
+  if(changed)persist(a);
+  if(live){gpsErr="";if(a.some(t=>!t.end))roadLookup(live)}
+  if(changed)refresh();else showLive();
+  if(started)say("Car connected: drive started at "+hm(new Date(a.find(t=>t.id===started).start.at))+".");
+  if(ended)finishAuto(ended);
+  fillAddrs()}
+async function finishAuto(id){const t=load().find(x=>x.id===id);if(!t||!t.end)return;
+  const pl=matchPlace(t.end),u=fillFromPlace(t,pl);if(u)await col.doc(id).update(u);
+  const t2=load().find(x=>x.id===id),when=hm(new Date(t2.end.at));setKind($("kind"),"");$("reason").value="";
+  if(!t2.kind)say("Drive ended at "+when+". Tap Business or Private for this trip.",true);
+  else if(t2.kind==="Business"&&!t2.reason)say("Drive ended at "+when+". Type the business reason below.",true);
+  else say((pl?"Arrived at "+pl.name:"Drive ended")+" ("+when+").");render()}
+// street addresses for points the phone recorded while the app was closed
+async function fillAddrs(){if(addrBusy||Date.now()-addrTry<60000)return;addrBusy=true;addrTry=Date.now();
+  try{const since=Date.now()-7*86400000;
+    for(const t of load().filter(t=>new Date(t.start.at).getTime()>since))for(const w of["start","end"]){const p=t[w];
+      if(p&&hasLoc(p)&&!p.addr&&!p.addrNote){const ad=await lookup(p.lat,p.lng);if(!ad)continue;const cur=load().find(x=>x.id===t.id);if(!cur||!cur[w])continue;
+        await col.doc(t.id).update({[w]:{...cur[w],addr:ad}})}}}catch(_){}
+  addrBusy=false}
+
+// ---- Android app: phone setup (permissions, battery, car Bluetooth) ----
+let setupSt=null,carSel=null;
+async function appSetup(){if(!APP)return;try{setupSt=await dl("status")}catch(_){return}renderSetup()}
+function renderSetup(){const s=setupSt;if(!s)return;const box=$("appSetup");box.hidden=false;
+  const cars=(s.cars||[]).map(c=>c.name||c.address);
+  const steps=[
+    ["Location",s.location,"Allow","location"],
+    ["Location all the time (records with the screen locked)",s.background,"Allow all the time","background"],
+    ["Notifications (shows when a drive is recording)",s.notifications,"Allow","notifications"],
+    ["Nearby devices (to see your car's Bluetooth)",s.bluetooth,"Allow","bluetooth"],
+    ["Battery: don't restrict this app (so Android doesn't stop it)",s.battery,"Fix","battery"],
+    [cars.length?"Car Bluetooth: "+cars.join(", "):"Car Bluetooth: none chosen. Drives won't start by themselves.",cars.length>0,cars.length?"Change":"Choose car","car"]];
+  if(!s.gpsOn)steps.unshift(["Location is switched off on the phone",false,"Open settings","settings"]);
+  const done=steps.every(x=>x[1]);
+  $("setupHint").textContent=done?"All set. Drives start when the phone connects to your car's Bluetooth and end a minute after it disconnects.":"So drives keep recording with the screen locked, and start and stop by themselves in the car. Tap each button once.";
+  $("setupList").innerHTML=steps.map(x=>'<li><span>'+(x[1]?'<span class="ok">✓</span> ':'')+esc(x[0])+'</span>'+(!x[1]||x[3]==="car"?'<button class="btn'+(x[1]?'':' solid')+'" type="button" data-setup="'+x[3]+'">'+esc(x[2])+'</button>':'')+'</li>').join("")}
+$("setupList").onclick=async e=>{const w=e.target.dataset&&e.target.dataset.setup;if(!w)return;
+  try{if(w==="settings")await dl("openSettings");
+    else if(w==="battery")await dl("battery");
+    else if(w==="car"){await openCarPick();return}
+    else{const before=setupSt&&setupSt[w];setupSt=await dl("request",{which:w});
+      // Android sometimes only offers "all the time" on the app's settings page
+      if(w==="background"&&!setupSt.background&&!before)say("On the next screen tap Location, then Allow all the time.");
+      if(w==="background"&&!setupSt.background)await dl("openSettings")}
+  }catch(err){say(err.message||String(err),true)}renderSetup()};
+async function openCarPick(){let r;try{if(!setupSt.bluetooth){setupSt=await dl("request",{which:"bluetooth"});renderSetup();if(!setupSt.bluetooth){say("Allow Nearby devices first, so the app can see your car's Bluetooth.",true);return}}
+  r=await dl("paired")}catch(e){say(e.message||String(e),true);return}
+  const cur=new Set((setupSt.cars||[]).map(c=>c.address));carSel=new Map((r.devices||[]).filter(d=>cur.has(d.address)).map(d=>[d.address,d]));
+  $("carPickList").innerHTML=(r.devices||[]).length?(r.devices||[]).map(d=>'<button class="carpick" type="button" data-addr="'+esc(d.address)+'" aria-pressed="'+cur.has(d.address)+'"><b>'+esc(d.name)+'</b></button>').join(""):'<span class="sub">No paired Bluetooth devices. Pair the phone with the car first in the phone\'s Bluetooth settings.</span>';
+  $("carPickList").dataset.all=JSON.stringify(r.devices||[]);$("carPickBox").hidden=false}
+$("carPickList").onclick=e=>{const b=e.target.closest(".carpick");if(!b)return;const on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",String(on));
+  const d=JSON.parse($("carPickList").dataset.all||"[]").find(x=>x.address===b.dataset.addr);if(on&&d)carSel.set(d.address,d);else carSel.delete(b.dataset.addr)};
+$("carPickCancel").onclick=()=>{$("carPickBox").hidden=true};
+$("carPickSave").onclick=async()=>{try{setupSt=await dl("setCars",{cars:[...carSel.values()].map(d=>({address:d.address,name:d.name}))});$("carPickBox").hidden=true;renderSetup();
+  say(setupSt.cars.length?"Saved. Drives will start when the phone connects to "+setupSt.cars.map(c=>c.name).join(" or ")+".":"No car chosen: drives won't start by themselves.")}catch(e){say(e.message||String(e),true)}};
+if(APP){Capacitor.addListener("DriveLog","queue",()=>drainNative());
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){drainNative();appSetup()}});
+  setInterval(()=>{if(document.visibilityState==="visible")drainNative()},15000);
+  document.querySelector("footer").textContent="FleetCam · Middleburg · Stuart's own log. Trips are saved in this app on this phone: tap Back up everything now and then.";
+  drainNative();appSetup()}
 refresh();
 if(location.hash==="#dashboard")setView("dash");else if(location.hash==="#report")setView("rep");
 // Phone automation: open ?car=start when the phone connects to the car, ?car=end when it disconnects

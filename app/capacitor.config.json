@@ -1,0 +1,6 @@
+{
+  "appId": "za.fleetcam.drivelog",
+  "appName": "Drive Log",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

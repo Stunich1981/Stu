@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Drive Log</string>
+    <string name="title_activity_main">Drive Log</string>
+    <string name="package_name">za.fleetcam.drivelog</string>
+    <string name="custom_url_scheme">za.fleetcam.drivelog</string>
+</resources>
