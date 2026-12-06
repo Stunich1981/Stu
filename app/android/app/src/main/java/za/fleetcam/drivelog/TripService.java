@@ -46,7 +46,7 @@ public class TripService extends Service implements LocationListener {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LocationManager lm;
-    private long lastFixMs = 0;
+    private long lastGpsMs = 0;
     private long disconnectedAt = 0;
     private long startedAt = 0;
     private final Runnable pendingEnd = () -> {
@@ -148,9 +148,9 @@ public class TripService extends Service implements LocationListener {
     @Override
     public void onLocationChanged(Location l) {
         long t = l.getTime() > 0 ? l.getTime() : System.currentTimeMillis();
-        if (t - lastFixMs < 8_000) return;
-        lastFixMs = t;
-        TripService.lastFixMs = System.currentTimeMillis();
+        if (t - lastGpsMs < 8_000) return;
+        lastGpsMs = t;
+        lastFixMs = System.currentTimeMillis();
         lastSpeed = l.hasSpeed() ? l.getSpeed() * 3.6 : -1;
         lastLat = l.getLatitude();
         lastLng = l.getLongitude();
