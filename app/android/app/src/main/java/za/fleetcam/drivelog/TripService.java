@@ -38,6 +38,11 @@ public class TripService extends Service implements LocationListener {
     static final long END_DELAY_MS = 60_000;
 
     static volatile TripService inst;
+    /** Last GPS speed (km/h, -1 if unknown) and fix time, for the Android Auto screen. */
+    static volatile double lastSpeed = -1;
+    static volatile long lastFixMs = 0;
+    static volatile long startedMs = 0;
+    static volatile double lastLat = 0, lastLng = 0;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LocationManager lm;
@@ -74,6 +79,16 @@ public class TripService extends Service implements LocationListener {
         }
     }
 
+    /** End the drive now (notification button or Android Auto). */
+    static void endDrive(Context ctx) {
+        TripService s = inst;
+        if (s == null) { TripStore.event(ctx, "carEnd", System.currentTimeMillis()); return; }
+        s.handler.removeCallbacks(s.pendingEnd);
+        TripStore.event(ctx, "carEnd", s.disconnectedAt != 0 ? s.disconnectedAt : System.currentTimeMillis());
+        s.disconnectedAt = 0;
+        s.stopNow();
+    }
+
     static void stop(Context ctx) {
         TripService s = inst;
         if (s != null) s.stopNow();
@@ -106,7 +121,7 @@ public class TripService extends Service implements LocationListener {
             return START_NOT_STICKY;
         }
         try {
-            if (startedAt == 0) startedAt = System.currentTimeMillis();
+            if (startedAt == 0) { startedAt = System.currentTimeMillis(); startedMs = startedAt; }
             Notification n = buildNote(null);
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(NOTE_ID, n);
@@ -135,6 +150,11 @@ public class TripService extends Service implements LocationListener {
         long t = l.getTime() > 0 ? l.getTime() : System.currentTimeMillis();
         if (t - lastFixMs < 8_000) return;
         lastFixMs = t;
+        TripService.lastFixMs = System.currentTimeMillis();
+        lastSpeed = l.hasSpeed() ? l.getSpeed() * 3.6 : -1;
+        lastLat = l.getLatitude();
+        lastLng = l.getLongitude();
+        CarState.changed();
         try {
             JSONObject o = new JSONObject();
             o.put("type", "fix");

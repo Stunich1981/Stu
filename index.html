@@ -359,6 +359,7 @@ $("reason").onchange=()=>{const t=target();if(t&&col)col.doc(t.id).update({reaso
 function say(t,err){const s=$("status");s.textContent=t;s.className="msg"+(err?" err":"");s.hidden=!t}
 const hasLoc=p=>p&&num(p.lat)&&num(p.lng);
 const coordTxt=p=>hasLoc(p)?p.lat.toFixed(5)+", "+p.lng.toFixed(5):"";
+const wazeUrl=p=>"https://waze.com/ul?ll="+(+p.lat).toFixed(6)+","+(+p.lng).toFixed(6)+"&navigate=yes";
 const mapUrl=p=>"https://www.google.com/maps?q="+p.lat.toFixed(6)+","+p.lng.toFixed(6);
 function km(a,b){if(!hasLoc(a)||!hasLoc(b))return null;const r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
   const h=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 12742*Math.asin(Math.sqrt(h))}
@@ -517,7 +518,12 @@ async function saveFix(){const o=open();if(APP||!o||busy||saving)return;
   const tr=o.track||[];const ts=Math.round(lastFix.ts/1000);if(tr.length&&tr[tr.length-1][2]===ts)return;
   saving=true;try{await col.doc(o.id).update({track:tr.concat([[+lastFix.lat.toFixed(6),+lastFix.lng.toFixed(6),ts,lastFix.acc,lastFix.spd==null?null:Math.round(lastFix.spd),roadNow()?.limit??null,roadNow()?.est?1:0]])})}catch(_){}saving=false;
   if(Date.now()-liveAddrAt>60000){liveAddrAt=Date.now();const a=await lookup(lastFix.lat,lastFix.lng);if(a){liveAddr=a;showLive()}}}
-function showLive(){const o=open();const g=$("liveGps");if(!o){g.innerHTML="";return}
+let carSent="";
+function sendCarState(){if(!APP||!nativeReady)return;const o=open(),rd=roadNow();
+  const st={open:!!o,startMs:o?new Date(o.start.at).getTime():0,kind:o?(o.kind||""):"",km:o?+(tripKm(o)||0).toFixed(2):-1,limit:rd&&rd.limit!=null?rd.limit:-1,limitEst:!!(rd&&rd.est),road:rd?rd.name||"":"",
+    places:places.map(p=>({name:p.name,type:p.type||"",lat:p.lat,lng:p.lng}))};
+  const k=JSON.stringify(st);if(k===carSent)return;carSent=k;dl("carState",st).catch(()=>{})}
+function showLive(){sendCarState();const o=open();const g=$("liveGps");if(!o){g.innerHTML="";return}
   {const sp=lastFix&&lastFix.spd!=null&&Date.now()-lastFix.ts<30000?Math.round(lastFix.spd):null,rd=roadNow();
    $("liveSpeed").textContent=sp!=null?sp:"–";$("liveSpeed").classList.toggle("over",sp!=null&&rd&&rd.limit!=null&&sp>rd.limit);
    $("liveSign").hidden=!(rd&&rd.limit!=null);if(rd&&rd.limit!=null){$("liveSign").textContent=rd.limit;$("liveSign").classList.toggle("est",rd.est)}
@@ -557,7 +563,7 @@ function render(){
      +'<td class="n">'+(m!=null?dur(m):"")+'</td><td class="n">'+(k!=null?k.toFixed(1)+(gps?"":"*"):"")+'</td><td class="n">'+(t.end?(()=>{const sp=tripSpeed(t);return (sp.avg!=null?"avg "+sp.avg:"")+(sp.max!=null?"<br>top "+sp.max:"")+(o=>o.n?'<br><span class="over">over limit '+dur(o.secs/60)+', +'+o.max+'</span>':"")(tripOver(t))})():"")+'</td><td><button class="link" type="button" data-ed="'+esc(t.id)+'">Edit</button></td></tr>'}).join("");
   $("empty").hidden=rows.length>0;
   $("placeRows").innerHTML=places.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(pl=>{const v=trips.filter(t=>t.end&&matchPlace(t.end)===pl).length;
-    return '<tr><td><span class="pname">'+esc(pl.name)+'</span><br><small class="sub">'+esc(pl.addr||(pl.lat.toFixed(5)+", "+pl.lng.toFixed(5)))+'</small></td><td>'+esc(pl.type)+'</td><td>'+(pl.kind?esc(pl.kind)+(pl.reason?": "+esc(pl.reason):""):"Nothing")+'</td><td class="n">'+v+'</td><td><button class="link" type="button" data-pe="'+esc(pl.id)+'">Edit</button></td></tr>'}).join("");
+    return '<tr><td><span class="pname">'+esc(pl.name)+'</span><br><small class="sub">'+esc(pl.addr||(pl.lat.toFixed(5)+", "+pl.lng.toFixed(5)))+'</small></td><td>'+esc(pl.type)+'</td><td>'+(pl.kind?esc(pl.kind)+(pl.reason?": "+esc(pl.reason):""):"Nothing")+'</td><td class="n">'+v+'</td><td><a class="btn" style="text-decoration:none;padding:4px 10px;font-size:13px" href="'+wazeUrl(pl)+'">Waze</a> <button class="link" type="button" data-pe="'+esc(pl.id)+'">Edit</button></td></tr>'}).join("");
   $("placeEmpty").hidden=places.length>0;
   {const l=lastEnded();const show=!o&&l&&hasLoc(l.end)&&!matchPlace(l.end)&&Date.now()-new Date(l.end.at)<3600000;$("newPlace").hidden=!show;
    if(show)$("newPlaceTxt").textContent="New stop"+(l.end.addr?": "+l.end.addr:"")+". Save it so next time it's filled in for you.";}
@@ -834,6 +840,8 @@ function applyNative(evs){if(!evs.length)return;const a=load();let changed=false
     if(e.type==="carStart"){if(!openT()){const id=ms.toString(36)+Math.random().toString(36).slice(2,6);a.push({id,start:{at},end:null,carId:(e.address&&carByBt(e.address)?.id)||defaultCarId(),kind:"",reason:"",createdAt:at,auto:"car"});started=id;changed=true}}
     else if(e.type==="carEnd"){const o=openT();if(o&&ms>=new Date(o.start.at).getTime()){const tr=o.track||[],lp=tr[tr.length-1];o.end={at};
       if(lp&&Math.abs(ms/1000-lp[2])<180)Object.assign(o.end,{lat:lp[0],lng:lp[1],acc:lp[3]});else o.end.locNote="No GPS fix when the drive ended.";ended=o.id;changed=true}}
+    else if(e.type==="kind"&&(e.kind==="Business"||e.kind==="Private")){const o=openT()||(()=>{const l=a.filter(t=>t.end).sort((x,y)=>x.start.at<y.start.at?1:-1)[0];return l&&(!l.kind||(l.kind==="Business"&&!l.reason))?l:null})();
+      if(o){o.kind=e.kind;if(e.kind==="Private")o.reason="";changed=true}}
     else if(e.type==="fix"&&num(e.lat)&&num(e.lng)){const f={lat:e.lat,lng:e.lng,acc:Math.round(e.acc||0),ts:ms,spd:num(e.spd)&&e.spd>=0?e.spd:null};
       if(f.spd==null&&lastFix&&f.ts-lastFix.ts>=2000&&f.acc<=50&&lastFix.acc<=50){const v=km(lastFix,f)/((f.ts-lastFix.ts)/3600000);if(v<250)f.spd=v}
       lastFix=f;const isLive=Date.now()-ms<30000;if(isLive)live=f;

@@ -172,6 +172,25 @@ public class DriveLogPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The page tells the Android Auto screen about the trip and the saved places. */
+    @PluginMethod
+    public void carState(PluginCall call) {
+        CarState.open = Boolean.TRUE.equals(call.getBoolean("open", false));
+        Double st = call.getDouble("startMs");
+        CarState.startMs = st != null ? st.longValue() : 0;
+        CarState.kind = call.getString("kind", "");
+        Double km = call.getDouble("km");
+        CarState.km = km != null ? km : -1;
+        Integer lim = call.getInt("limit");
+        CarState.limit = lim != null ? lim : -1;
+        CarState.limitEst = Boolean.TRUE.equals(call.getBoolean("limitEst", false));
+        CarState.road = call.getString("road", "");
+        JSArray pl = call.getArray("places");
+        if (pl != null) CarState.places = pl.toString();
+        CarState.changed();
+        call.resolve();
+    }
+
     @PluginMethod
     public void drain(PluginCall call) {
         JSONArray a = TripStore.drain(getContext());
