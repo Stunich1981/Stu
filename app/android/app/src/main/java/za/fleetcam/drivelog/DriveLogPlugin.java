@@ -56,7 +56,7 @@ public class DriveLogPlugin extends Plugin {
     public void load() {
         instance = this;
         TripService.channels(getContext());
-        if (DayTracker.on(getContext())) DayTracker.start(getContext());
+        DayTracker.register(getContext());
     }
 
     /** Tell the page there is something new in the queue. */
@@ -80,6 +80,8 @@ public class DriveLogPlugin extends Plugin {
         o.put("background", Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION));
         o.put("notifications", Build.VERSION.SDK_INT < 33 || has("android.permission.POST_NOTIFICATIONS"));
         o.put("bluetooth", Build.VERSION.SDK_INT < 31 || has("android.permission.BLUETOOTH_CONNECT"));
+        o.put("activity", DayTracker.hasPermission(c));
+        o.put("popup", DrivePopup.on(c));
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         o.put("battery", pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName()));
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
@@ -104,7 +106,19 @@ public class DriveLogPlugin extends Plugin {
     }
 
     @PermissionCallback
-    private void permDone(PluginCall call) { call.resolve(state()); }
+    private void permDone(PluginCall call) {
+        DayTracker.register(getContext());
+        call.resolve(state());
+    }
+
+    /** Switch the "Are you driving?" pop-up on or off. */
+    @PluginMethod
+    public void setPopup(PluginCall call) {
+        DrivePopup.setOn(getContext(), Boolean.TRUE.equals(call.getBoolean("on", true)));
+        if (DrivePopup.on(getContext())) DayTracker.register(getContext());
+        else DayTracker.unregisterIfUnused(getContext());
+        call.resolve(state());
+    }
 
     @PluginMethod
     public void openSettings(PluginCall call) {

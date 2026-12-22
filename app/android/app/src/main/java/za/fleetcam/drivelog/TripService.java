@@ -30,6 +30,7 @@ import org.json.JSONObject;
 public class TripService extends Service implements LocationListener {
     public static final String ACTION_START = "za.fleetcam.drivelog.START";
     public static final String ACTION_END_DRIVE = "za.fleetcam.drivelog.END_DRIVE";
+    public static final String ACTION_POPUP_KIND = "za.fleetcam.drivelog.POPUP_KIND";
     static final String CHANNEL = "drive";
     static final String CHANNEL_ALERT = "drive-alert";
     static final int NOTE_ID = 7;
@@ -63,6 +64,7 @@ public class TripService extends Service implements LocationListener {
         if (s != null) { s.cancelPendingEnd(); return; }
         TripStore.event(ctx, "carStart", System.currentTimeMillis(), address);
         start(ctx);
+        DrivePopup.driveStarted(ctx);
     }
 
     static void carDisconnected(Context ctx) {
@@ -130,6 +132,16 @@ public class TripService extends Service implements LocationListener {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (ACTION_POPUP_KIND.equals(action)) {
+            // Button on the pop-up. The page ignores carStart when a trip is already open.
+            if (inst == null) TripStore.event(this, "carStart", System.currentTimeMillis());
+            String kind = intent.getStringExtra(DrivePopup.EXTRA_KIND);
+            if (kind != null) {
+                CarState.kind = kind;
+                try { TripStore.add(this, new JSONObject().put("type", "kind").put("kind", kind).put("ts", System.currentTimeMillis() / 1000.0)); } catch (Exception ignored) {}
+            }
+            DrivePopup.clear(this);
+        }
         inst = this;
         startGps();
         return START_STICKY;
@@ -172,6 +184,7 @@ public class TripService extends Service implements LocationListener {
     @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
 
     void stopNow() {
+        DrivePopup.clear(this);
         handler.removeCallbacks(pendingEnd);
         if (lm != null) { try { lm.removeUpdates(this); } catch (Exception ignored) {} lm = null; }
         inst = null;

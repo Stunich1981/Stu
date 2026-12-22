@@ -1148,18 +1148,20 @@ function renderSetup(){const s=setupSt;if(!s)return;const box=$("appSetup");box.
     ["Nearby devices (to see your car's Bluetooth)",s.bluetooth,"Allow","bluetooth"],
     ["Battery: don't restrict this app (so Android doesn't stop it)",s.battery,"Fix","battery"],
     [cars.length?"Car Bluetooth: "+cars.join(", "):"Car Bluetooth: none chosen. Drives won't start by themselves.",cars.length>0,cars.length?"Change":"Choose car","car"]];
+  if(s.popup!=null)steps.push(s.popup?["Driving pop-up: asks Business or Private when you start driving",!!s.activity,s.activity?"Switch off":"Allow",s.activity?"popup":"activity"]:["Driving pop-up is off",true,"Switch on","popup"]);
   if(!s.gpsOn)steps.unshift(["Location is switched off on the phone",false,"Open settings","settings"]);
   const done=steps.every(x=>x[1]);
   $("setupHint").textContent=done?"All set. Drives start when the phone connects to your car's Bluetooth and end a minute after it disconnects.":"So drives keep recording with the screen locked, and start and stop by themselves in the car. Tap each button once.";
-  $("setupList").innerHTML=steps.map(x=>'<li><span>'+(x[1]?'<span class="ok">✓</span> ':'')+esc(x[0])+'</span>'+(!x[1]||x[3]==="car"?'<button class="btn'+(x[1]?'':' solid')+'" type="button" data-setup="'+x[3]+'">'+esc(x[2])+'</button>':'')+'</li>').join("")}
+  $("setupList").innerHTML=steps.map(x=>'<li><span>'+(x[1]?'<span class="ok">✓</span> ':'')+esc(x[0])+'</span>'+(!x[1]||x[3]==="car"||x[3]==="popup"?'<button class="btn'+(x[1]?'':' solid')+'" type="button" data-setup="'+x[3]+'">'+esc(x[2])+'</button>':'')+'</li>').join("")}
 $("setupList").onclick=async e=>{const w=e.target.dataset&&e.target.dataset.setup;if(!w)return;
   try{if(w==="settings")await dl("openSettings");
     else if(w==="battery")await dl("battery");
     else if(w==="car"){await openCarPick();return}
+    else if(w==="popup"){setupSt=await dl("setPopup",{on:!setupSt.popup});say(setupSt.popup?"Driving pop-up is on.":"Driving pop-up is off.")}
     else{const before=setupSt&&setupSt[w];setupSt=await dl("request",{which:w});
       // Android sometimes only offers "all the time" on the app's settings page
       if(w==="background"&&!setupSt.background&&!before)say("On the next screen tap Location, then Allow all the time.");
-      if(w==="background"&&!setupSt.background)await dl("openSettings")}
+      if((w==="background"&&!setupSt.background)||(w==="activity"&&!setupSt.activity))await dl("openSettings")}
   }catch(err){say(err.message||String(err),true)}renderSetup()};
 async function openCarPick(){let r;try{if(!setupSt.bluetooth){setupSt=await dl("request",{which:"bluetooth"});renderSetup();if(!setupSt.bluetooth){say("Allow Nearby devices first, so the app can see your car's Bluetooth.",true);return}}
   r=await dl("paired")}catch(e){say(e.message||String(e),true);return}

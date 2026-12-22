@@ -48,6 +48,16 @@ public final class DayTracker {
     @SuppressLint("MissingPermission")
     static String start(Context c) {
         TripStore.prefs(c).edit().putBoolean("dayOn", true).apply();
+        String err = register(c);
+        if (err == null) snapshotSteps(c, null);
+        return err;
+    }
+
+    /** Ask Android for what My day and the driving pop-up need; both use the same transitions. */
+    @SuppressLint("MissingPermission")
+    static String register(Context c) {
+        boolean day = on(c);
+        if (!day && !DrivePopup.on(c)) return null;
         if (!hasPermission(c)) return "Allow Physical activity first.";
         List<ActivityTransition> t = new ArrayList<>();
         int[] types = { DetectedActivity.IN_VEHICLE, DetectedActivity.WALKING, DetectedActivity.RUNNING, DetectedActivity.ON_BICYCLE, DetectedActivity.STILL };
@@ -57,21 +67,27 @@ public final class DayTracker {
         }
         try {
             ActivityRecognition.getClient(c).requestActivityTransitionUpdates(new ActivityTransitionRequest(t), pi(c, 21, DayReceiver.ACTION_ACT));
-            ActivityRecognition.getClient(c).requestSleepSegmentUpdates(pi(c, 22, DayReceiver.ACTION_SLEEP), SleepSegmentRequest.getDefaultSleepSegmentRequest());
+            if (day) ActivityRecognition.getClient(c).requestSleepSegmentUpdates(pi(c, 22, DayReceiver.ACTION_SLEEP), SleepSegmentRequest.getDefaultSleepSegmentRequest());
         } catch (Exception e) {
             return "Couldn't start activity tracking: " + e.getMessage();
         }
-        snapshotSteps(c, null);
         return null;
+    }
+
+    /** Stop the transitions if neither My day nor the pop-up needs them. */
+    @SuppressLint("MissingPermission")
+    static void unregisterIfUnused(Context c) {
+        if (on(c) || DrivePopup.on(c)) return;
+        try { ActivityRecognition.getClient(c).removeActivityTransitionUpdates(pi(c, 21, DayReceiver.ACTION_ACT)); } catch (Exception ignored) {}
     }
 
     @SuppressLint("MissingPermission")
     static void stop(Context c) {
         TripStore.prefs(c).edit().putBoolean("dayOn", false).apply();
         try {
-            ActivityRecognition.getClient(c).removeActivityTransitionUpdates(pi(c, 21, DayReceiver.ACTION_ACT));
             ActivityRecognition.getClient(c).removeSleepSegmentUpdates(pi(c, 22, DayReceiver.ACTION_SLEEP));
         } catch (Exception ignored) {}
+        unregisterIfUnused(c);
     }
 
     static String actName(int type) {
